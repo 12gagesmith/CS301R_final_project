@@ -1,0 +1,158 @@
+# Pokémon Guide Agent — Spec
+
+**Status:** Draft. Planning only; nothing has been built yet.
+**Context:** CS301R (agent engineering) final project. The rubric asks the project to focus on at least one of four concepts: structured output, tool calling, LLM-as-judge, or embeddings.
+
+## Summary
+
+A chat app where users ask Pokémon guide questions, such as "How do I evolve Eevee into Espeon?" or "Where can I catch Pikachu in Red?" An LLM (OpenAI API) answers by calling tools. Lookup tools backed by PokéAPI handle exact facts, and an embedding search over walkthrough text handles open-ended strategy questions.
+
+## Course concepts
+
+| Role | Concept | How the project uses it |
+|---|---|---|
+| Primary focus | Tool calling | The model decides which tool to call, fills in its arguments (including the game), asks the user when the game is missing, and chains calls for multi-step questions. |
+| Secondary | Embeddings | `search_guide` runs a semantic search over walkthrough text, limited to the game the user is asking about. |
+| Stretch goal | LLM-as-judge | A judge checks whether each answer is supported by what the tools returned (see [Evaluation](#evaluation)). |
+
+Suggested framing: *a Pokémon guide agent that uses tool calling to choose between exact data lookups and embedding-based search of walkthroughs.*
+
+Most of the effort should go into showing tool calling working well. The embedding search needs to be solid, not elaborate.
+
+### Why tool calling instead of a fixed RAG pipeline
+
+The original idea was to run a RAG query on every question and then send the results to the LLM. That is an embeddings project, because the code always retrieves and the model never decides anything. Tool calling is a better fit here for these reasons:
+
+- **Some questions aren't semantic search problems.** "What's the fastest Water type?" requires filtering and sorting every Pokémon. Retrieving a few chunks about Water types would leave the LLM guessing.
+- **Exact facts need exact lookups.** A chunk about Pikachu in Red and one about Pikachu in Yellow have almost the same embedding, so search can return the wrong game. A tool that takes the Pokémon and game as inputs avoids this.
+- **Follow-ups break a fixed pipeline.** "What about its evolutions?" has no Pokémon name in it. The model can write its own tool query from the chat history (for example, "Charmander evolutions").
+- **Some questions take several steps.** "What's a good counter to Gengar?" means looking up its types, checking matchups, then finding candidates.
+
+## How a request flows
+
+1. The user sends a message. The chat history goes along with it.
+2. The LLM receives the conversation and the tool definitions.
+3. The LLM either calls one or more tools or asks a clarifying question (for example, "Which game are you playing?").
+4. The app runs the tool calls and returns the results to the LLM. This repeats until the LLM has what it needs.
+5. The LLM writes the final answer from the tool results. If no tool has data for the question, it says so instead of guessing.
+
+## Tools
+
+| Tool | Data | Example question |
+|---|---|---|
+| `get_pokemon(name)` | PokéAPI | "What are Gengar's base stats?" |
+| `filter_pokemon(type, sort_by)` | PokéAPI | "What's the fastest Water type?" |
+| `get_type_matchups(type)` | PokéAPI | "What's strong against Ghost?" |
+| `get_evolution(pokemon)` | PokéAPI | "How do I evolve Eevee into Espeon?" |
+| `get_encounters(pokemon, game)` | PokéAPI | "Where can I catch Pikachu in Red?" |
+| `search_guide(query, game)` | Embeddings over walkthrough text | "How do I beat Misty?" |
+
+Behavior requirements:
+
+- **The game is a key input.** `get_encounters` and `search_guide` take `game`, and `search_guide` only searches text for that game. If the user doesn't name a game, the model asks, then remembers the answer for the rest of the chat.
+- **Say how you get the Pokémon.** In Yellow, PokéAPI lists Pikachu in Pallet Town at 100%, which is the starter rather than a wild catch. `get_encounters` should return the encounter method so the answer can say so (check that PokéAPI provides it).
+- **Decline when data is missing.** For games with no encounter data (see below), the app says it doesn't have that information.
+
+## Data sources
+
+- **PokéAPI** ([pokeapi.co](https://pokeapi.co)): free; covers stats, types, evolutions, moves, catch locations, and Pokédex flavor text for all 9 generations (1,025 Pokémon). Catch locations are the exception: they're missing for the newest games (see below).
+- **Walkthrough text** for `search_guide`: PokéAPI doesn't appear to include walkthroughs, so this comes from **Bulbapedia** (the "Walkthrough:Pokémon Red and Blue" pages), fetched once through its MediaWiki API rather than by scraping HTML, and stored locally. Bulbapedia's policy (checked 2026-11-09) allows this use as long as any data taken from it is properly attributed, so the app and README credit Bulbapedia for the walkthrough text.
+  - Not used: GameFAQs and Serebii guides, which are copyrighted by their authors and not openly licensed.
+  - Fallback if Bulbapedia's terms don't allow this use: write short notes for the 8 gyms and key dungeons ourselves.
+
+### Data access
+
+All data is **downloaded ahead of time**, and the tools never call PokéAPI live. A one-time script saves Pokémon, species, types, evolution chains, and encounters to local files (JSON or SQLite), and the tools read from those. The reasons:
+
+- `filter_pokemon` has to scan every Pokémon, which would be slow over the live API.
+- PokéAPI's fair-use policy asks clients to cache data locally.
+- Fixed local data makes evaluation runs repeatable.
+
+The Bulbapedia walkthrough text is saved locally in the same way, and the embedding step runs over the saved copy.
+
+### PokéAPI findings
+
+**Pokémon data (checked 2026-11-09):** PokéAPI lists all 9 generations and 1,025 Pokémon, ending with Pecharunt. Two Gen 9 Pokémon, Lechonk and Pecharunt, both had types, base stats, Scarlet/Violet move lists, Scarlet/Violet flavor text, and evolution details. So `get_pokemon`, `filter_pokemon`, `get_type_matchups`, and `get_evolution` can cover every generation.
+
+**Catch locations (checked 2026-11-04),** from a sample of 12 Pokémon checked against every game:
+
+- **Has data:** games from Red/Blue/Yellow through Sword/Shield. All 8 Gen 1 Pokémon in the sample had data for Red.
+- **No data:** Brilliant Diamond/Shining Pearl, Legends: Arceus, Scarlet/Violet (including DLC), and Legends: Z-A. Even Lechonk, which debuted in Scarlet/Violet, had none, so the data is missing rather than the Pokémon being absent from those games.
+
+That means `get_encounters` stops at Sword/Shield. The sample is small, so this needs a fuller check before the scope is final.
+
+Data to spot-check:
+
+- **Espeon:** PokéAPI says to level up during the day with happiness of at least 160, in a single entry labeled Gold/Silver. From memory, Gen 2 needed 220, and 160 is the newer value. Evolution methods can also vary by game.
+
+### Bulbapedia findings (checked 2026-11-09)
+
+**Walkthrough coverage:** Bulbapedia has 63 walkthroughs, including one for every main-series game from Red/Blue through Legends: Z-A. To gauge how complete each one is, I counted the pages that editors have tagged as "needing more information" or as stubs:
+
+- **No pages flagged:** every main-series game from Red/Blue through Sword/Shield, including Let's Go, Pikachu!/Eevee! and Sword/Shield's two DLCs (The Isle of Armor and The Crown Tundra).
+- **Some pages flagged:**
+
+  | Game | Pages | Flagged pages |
+  |---|---|---|
+  | Legends: Z-A | 37 | 14 |
+  | Legends: Arceus | 18 | 7 |
+  | Brilliant Diamond/Shining Pearl | 31 | 2 |
+  | Scarlet/Violet | 18 | 1 |
+
+- **No separate walkthrough found:** Scarlet/Violet's DLC (The Teal Mask and The Indigo Disk) and Legends: Z-A's Mega Dimension DLC. They're only mentioned on the main walkthrough pages.
+
+**Red/Blue/Yellow:** Red/Blue and Yellow each have their *own* walkthrough, with 18 pages each (a main page plus 17 parts) and no flagged pages. The page source is 301 KB for Red/Blue and 286 KB for Yellow. That includes wiki formatting and tables, so the readable text is smaller.
+
+**Access:** scripted requests (`curl`) to both the API and the regular pages returned a 403. The block appears to come from Cloudflare's bot protection. The same API requests worked in a regular browser, so the pages are public, but the one-time download script described in [Data access](#data-access) won't work as-is. Check Bulbapedia's rules on automated access before collecting anything. Fallbacks for about 36 pages: save them by hand, or use MediaWiki's Special:Export page (not tried on Bulbapedia).
+
+**License:** Bulbapedia's text is under CC BY-NC-SA 2.5, according to its API. Besides attribution, that means noncommercial use only. If the collected text is published (for example, in a public repo), it has to stay under the same license.
+
+## Scope
+
+**In scope (initial version):**
+
+- PokéAPI lookup tools for every game that has data.
+- Walkthrough search for **Red/Blue/Yellow** only. These games have the most complete encounter data in the sample (the fuller check is still to do), the shortest walkthrough to chunk and embed, and most of the sample questions are set in them. Red/Blue and Yellow share one walkthrough corpus. The sections that differ between them (starter, gym teams) are tagged in the chunk metadata.
+- Clear "I don't have data for that" answers for games outside the data.
+
+**Later:** walkthroughs for more games, once the first game is working.
+
+## Evaluation
+
+A set of 16 sample questions defines what the app should handle well and doubles as the test set. It includes questions the app ought to decline.
+
+Sample questions:
+
+| # | Question | Expected behavior |
+|---|---|---|
+| 1 | What are Gengar's base stats? | `get_pokemon` |
+| 2 | What's the fastest Water type? | `filter_pokemon` |
+| 3 | What's strong against Ghost? | `get_type_matchups` |
+| 4 | What's a good counter to Gengar? | Several calls: types, then matchups, then candidates |
+| 5 | How do I evolve Eevee into Espeon? | `get_evolution` |
+| 6 | Where can I catch Pikachu in Red? | `get_encounters` → Viridian Forest, Power Plant |
+| 7 | Where can I get Pikachu in Yellow? | `get_encounters` → it's the starter, not a wild catch |
+| 8 | Where can I catch Pikachu? | Asks which game first |
+| 9 | (after a Charmander question) What about its evolutions? | Resolves "its" to Charmander from the chat history |
+| 10 | How do I beat Misty? | `search_guide` with the game set |
+| 11 | How do I get through Rock Tunnel? | `search_guide` with the game set |
+| 12 | Where can I catch Pikachu in Scarlet? | Says it has no data for that game |
+| 13 | "Where can I catch Pikachu?" → "Red" → "What about Bulbasaur?" | Uses Red for Bulbasaur without asking for the game again |
+| 14 | What type is Lechonk? | `get_pokemon`; shows the lookup tools cover Gen 9 |
+| 15 | How do I beat Nessa in Sword? | Says there's no walkthrough for that game, even though `get_encounters` covers Sword/Shield |
+| 16 | What are Pikablu's stats? | Says the Pokémon doesn't exist instead of making up stats |
+
+**Stretch goal (LLM-as-judge):** run the sample questions through the app and have a judge model check whether each answer is supported by the tool results. Add this only after the core app works.
+
+## Open decisions
+
+Decided: the walkthrough game (Red/Blue/Yellow; see [Scope](#scope)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution) and data access (downloaded ahead of time; see [Data sources](#data-sources)).
+
+Still open:
+
+- How to collect the Bulbapedia walkthrough pages, since a scripted download got a 403 (see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)).
+- Whether to use Yellow's own walkthrough alongside Red/Blue's. [Scope](#scope) currently treats them as one corpus built from the Red/Blue pages, with Yellow's differences tagged.
+- Whether `get_evolution` takes a `game` input. Lechonk's evolution entries are labeled Scarlet/Violet, which suggests PokéAPI can give game-specific evolution methods. That would help with cases like Espeon, where the happiness needed may differ between games (see the spot-check above).
+- OpenAI model for chat, embedding model, and where to store the embeddings.
+- Programming language and chat interface framework.
+- Whether to include the LLM-as-judge stretch goal.
