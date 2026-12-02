@@ -153,7 +153,29 @@ These requirements are a reading of the license and Bulbapedia's page, not legal
 - Walkthrough search for **Red/Blue/Yellow** only. These games have the most complete encounter data in the sample (the fuller check is still to do), the shortest walkthrough to chunk and embed, and most of the sample questions are set in them. Red/Blue and Yellow share one walkthrough corpus. The sections that differ between them (starter, gym teams) are tagged in the chunk metadata.
 - Clear "I don't have data for that" answers for games outside the data.
 
-**Later:** walkthroughs for more games, once the first game is working.
+**Later:** walkthroughs for more games, once the first game is working (see [Adding more games](#adding-more-games)).
+
+### Adding more games
+
+The eventual goal is to cover every main-series game that has a Bulbapedia walkthrough. That doesn't need a different tech stack, but it changes how the walkthrough text is collected and processed. A few choices in the first version make adding games much cheaper later.
+
+**Scale (estimate):** about two dozen main-series walkthroughs. Red/Blue has 18 pages and the newer games have 18–37 (see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)), so roughly 400–700 pages in all. If Red/Blue's 301 KB of page source is typical, that comes to a few thousand chunks. Comparing a query against every vector at that size takes milliseconds, so there's no need for a vector database or an approximate search index; those pay off at hundreds of thousands of vectors. Embedding everything once should cost a few dollars at most.
+
+**What changes:**
+
+- **Collection.** Saving hundreds of pages by hand isn't practical. MediaWiki's Special:Export page takes a list of page titles in the browser and returns one XML file. It hasn't been tried on Bulbapedia, and Bulbapedia's rules on automated access still need checking.
+- **Parsing.** Each generation's walkthroughs use different templates and tables. A real wikitext parser (for example, `mwparserfromhell` in Python) will hold up better than cleaning the markup with regular expressions.
+- **Game filter.** Misty appears in the Red/Blue, Yellow, Gold/Silver, FireRed/LeafGreen, and Let's Go walkthroughs, among others. With one game the filter barely matters. With many, it's what keeps answers from mixing games up.
+- **Keyword search.** Embeddings blur names and numbers: "Route 12" and "Route 21" look almost the same. With more text, combine keyword search with the embedding search. If the chunks are in SQLite, its built-in full-text search (FTS5) covers this.
+- **Notice file.** It has to list every source page (see [Licensing](#licensing)), so the processing script should generate it from the page list. More pages also means more to check for Wikipedia-derived (GFDL) content.
+- **Evaluation.** Some expected answers change. #15 (Nessa in Sword) becomes answerable once Sword/Shield is added. #12 (Pikachu in Scarlet) could get a partial answer from walkthrough text, even though `get_encounters` has no data for that game (see [Open decisions](#open-decisions)).
+
+**Build the first version this way:**
+
+- **PokéAPI game IDs everywhere.** Use PokéAPI's version-group names (such as `red-blue`, `yellow`, and `sword-shield`) as game IDs in tool inputs, chunk metadata, and the walkthrough list. PokéAPI maps each version (`red`) to its group (`red-blue`), so when the user says "Red," `get_encounters` and `search_guide` agree on the game. A chunk can carry more than one ID: in the shared Red/Blue/Yellow corpus, sections that apply to both games get both `red-blue` and `yellow`.
+- **One store for all chunks.** Keep every chunk in one place with a game field, not one file per game.
+- **No per-game code.** The processing script takes a list of (walkthrough page, game ID) pairs, so adding a game means adding to that list.
+- **Allowed games come from the data.** `search_guide`'s list of games comes from the walkthroughs that have been loaded, so the "no walkthrough for that game" answer (#15) stays correct as games are added.
 
 ## Evaluation
 
@@ -194,3 +216,8 @@ Still open:
 - OpenAI model for chat, embedding model, and where to store the embeddings.
 - Programming language and chat interface framework.
 - Whether to include the LLM-as-judge stretch goal.
+
+For later, once more games are added (see [Adding more games](#adding-more-games)):
+
+- Whether walkthrough text can answer catch-location questions for games where PokéAPI has no encounter data (Brilliant Diamond/Shining Pearl onward). This changes the expected answer to #12.
+- Whether to include walkthroughs with many pages flagged as incomplete, such as Legends: Z-A (14 of 37).
