@@ -107,6 +107,44 @@ Data to spot-check:
 
 **License:** Bulbapedia's text is under CC BY-NC-SA 2.5, according to its API. Besides attribution, that means noncommercial use only. If the collected text is published (for example, in a public repo), it has to stay under the same license.
 
+## Licensing
+
+**Intended use:** a noncommercial class project. Since the repo may become public, the requirements below assume the walkthrough text will be shared.
+
+**Sources (checked 2026-12-01):** [Bulbapedia:Copyrights](https://bulbapedia.bulbagarden.net/wiki/Bulbapedia:Copyrights) and the [CC BY-NC-SA 2.5 legal code](https://creativecommons.org/licenses/by-nc-sa/2.5/legalcode). Original Bulbapedia content is under CC BY-NC-SA and must be attributed to Bulbapedia. Anything edited after April 15, 2007, which includes the current walkthrough pages, is under version 2.5. Articles originally copied from Wikipedia are under the GFDL instead, so check the collected pages for a Wikipedia notice.
+
+Requirements for the Bulbapedia walkthrough text:
+
+1. **One folder:** keep everything built from the text in `data/bulbapedia/`, including the raw pages, the chunks, and the embedding store if it holds the chunk text. Chunking and trimming the text counts as adapting it, so all of it stays under CC BY-NC-SA 2.5.
+2. **Notice file in that folder:** credit Bulbapedia, list the title and URL of each source page, name and link the license, and describe the changes (see the template below).
+3. **README credit:** place it near the author credit and make it at least as prominent, as the license requires.
+4. **Separate code license:** the code can use any license or none. If a top-level LICENSE (such as MIT) is added, it must say it doesn't cover `data/bulbapedia/`, because the text can't be offered under terms that allow commercial use.
+5. **No commercial use:** no ads and no selling the project.
+
+Optional:
+
+- A line noting that Pokémon and Pokémon character names are trademarks of Nintendo, as Bulbapedia's own page does.
+- A visible credit in the chat interface if the app is ever hosted publicly. Running it locally doesn't need one.
+
+Notice file template:
+
+```
+The files in this folder are adapted from Bulbapedia
+(https://bulbapedia.bulbagarden.net), licensed under CC BY-NC-SA 2.5
+(https://creativecommons.org/licenses/by-nc-sa/2.5/).
+
+Source pages:
+- Walkthrough:Pokémon Red and Blue (https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Red_and_Blue), parts 1–17
+- Walkthrough:Pokémon Yellow (https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Yellow), parts 1–17
+
+Changes: converted from wiki markup to plain text and split into
+sections for search. These files remain under CC BY-NC-SA 2.5.
+```
+
+Drop the Yellow line if only the Red/Blue walkthrough is used (see [Open decisions](#open-decisions)).
+
+These requirements are a reading of the license and Bulbapedia's page, not legal advice. If the class has its own rules about third-party data, those apply as well.
+
 ## Scope
 
 **In scope (initial version):**
