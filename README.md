@@ -24,3 +24,20 @@ This saves every raw API response to `data/pokeapi/raw/` (gitignored). It makes
 about 10,500 requests, 5 at a time by default (`--concurrency` changes that).
 If it is interrupted or some requests fail, run it again: files already
 downloaded are skipped. To re-download everything, delete `data/pokeapi/raw/`.
+
+Then build the SQLite database from that cache:
+
+```bash
+.venv/bin/python scripts/build_pokeapi_db.py
+```
+
+This writes `data/pokeapi/pokeapi.sqlite` (about 40 MB, gitignored) in a few
+seconds, rebuilding it from scratch each time. Only English names and text are
+kept. The tables are described in
+[scripts/pokeapi_schema.sql](scripts/pokeapi_schema.sql).
+
+Check the database against known facts and the SPEC.md sample questions:
+
+```bash
+.venv/bin/python -m pytest tests/
+```
