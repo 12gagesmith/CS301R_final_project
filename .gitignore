@@ -1,0 +1,11 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# PokéAPI download cache and built database (rebuild with the scripts in scripts/)
+data/pokeapi/
+
+# macOS
+.DS_Store
