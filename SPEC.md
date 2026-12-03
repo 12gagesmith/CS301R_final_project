@@ -1,6 +1,6 @@
 # Pokémon Guide Agent — Spec
 
-**Status:** Draft. Planning only; nothing has been built yet.
+**Status:** In progress. Built: the PokéAPI download, the SQLite database, and the five PokéAPI lookup tools in `pokeguide/`. Not built yet: `search_guide` (collecting the Bulbapedia walkthroughs is blocked; see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)), the OpenAI chat loop and the UI.
 **Context:** CS301R (agent engineering) final project. The rubric asks the project to focus on at least one of four concepts: structured output, tool calling, LLM-as-judge, or embeddings.
 
 ## Summary
@@ -40,9 +40,9 @@ The original idea was to run a RAG query on every question and then send the res
 
 | Tool | Data | Example question |
 |---|---|---|
-| `get_pokemon(name)` | PokéAPI | "What are Gengar's base stats?" |
-| `filter_pokemon(type, sort_by)` | PokéAPI | "What's the fastest Water type?" |
-| `get_type_matchups(type)` | PokéAPI | "What's strong against Ghost?" |
+| `get_pokemon(name, game)` | PokéAPI | "What are Gengar's base stats?" |
+| `filter_pokemon(type, sort_by, ...)` | PokéAPI | "What's the fastest Water type?" |
+| `get_type_matchups(types, game)` | PokéAPI | "What's strong against Ghost?" |
 | `get_evolution(pokemon)` | PokéAPI | "How do I evolve Eevee into Espeon?" |
 | `get_encounters(pokemon, game)` | PokéAPI | "Where can I catch Pikachu in Red?" |
 | `search_guide(query, game)` | Embeddings over walkthrough text | "How do I beat Misty?" |
@@ -52,6 +52,20 @@ Behavior requirements:
 - **The game is a key input.** `get_encounters` and `search_guide` take `game`, and `search_guide` only searches text for that game. If the user doesn't name a game, the model asks, then remembers the answer for the rest of the chat.
 - **Say how you get the Pokémon.** In Yellow, PokéAPI lists Pikachu in Pallet Town at 100%, which is the starter rather than a wild catch. `get_encounters` should return the encounter method so the answer can say so (check that PokéAPI provides it).
 - **Decline when data is missing.** For games with no encounter data (see below), the app says it doesn't have that information.
+
+### Lookup tool design (decided 2026-12-02)
+
+The five PokéAPI tools are in `pokeguide/tools.py` and read the local SQLite database.
+
+- **Results and errors.** Each tool returns a JSON-ready dict. A failed lookup returns `{"error", "message", "did_you_mean"}` instead of raising. Error codes: `not_found`, `unknown_game`, `unknown_type`, `not_in_game`, `no_encounter_data`, `invalid_argument`. Name suggestions are offered only above 0.8 similarity, so typos get one ("Gengr" → Gengar) but "Pikablu" (#16) gets none.
+- **Game input.** A game can be a version group (`red-blue`), a version (`red`) or a display name ("Red", "Pokémon Red Version"). A Pokémon counts as in a game if it has move data there; otherwise the tools return `not_in_game`.
+- **Older games.** `get_pokemon`, `filter_pokemon` and `get_type_matchups` take an optional `game` and use that generation's types, stats, abilities and type chart (Clefairy is Normal in Red; Ghost does nothing to Psychic in Gen 1; Gen 1 has one Special stat).
+- **`get_pokemon`** returns types, base stats with total, abilities (hidden one marked), genus, height, weight, generation, legendary/mythical status, capture rate and the other forms. Moves are left out.
+- **`filter_pokemon(type, sort_by, second_type, ascending, limit, game, include_forms)`.** Type is optional. It returns the top 10 by default, plus anything tied with the last one. Alternate forms are included only with `include_forms`, and Gigantamax and Totem forms are always skipped.
+- **`get_type_matchups(types, game)`** takes one or two types. It returns each type's attacking matchups and the combined defensive multipliers (4x down to 0x).
+- **`get_evolution(pokemon)`** has no game input. It returns the whole family, and each method is labeled with the game PokéAPI lists it under. A method lists only the conditions that apply, plus a one-line summary.
+- **`get_encounters(pokemon, game)`** groups slots by place, method and conditions, with level range, combined chance and the versions each applies to (Ekans in `red-blue` is Red only). A species name includes its regional forms, labeled. A base game includes its DLC, labeled. When there are no encounters (Charizard in Red), it adds the pre-evolutions' encounters. When the game has no encounter data at all (Scarlet, #12), it returns `no_encounter_data`.
+- **OpenAI definitions.** `TOOL_SCHEMAS` uses the Responses API format with strict mode, so optional parameters are required but nullable. `TOOL_FUNCTIONS` maps each tool name to its function.
 
 ## Data sources
 
@@ -206,13 +220,12 @@ Sample questions:
 
 ## Open decisions
 
-Decided: the walkthrough game (Red/Blue/Yellow; see [Scope](#scope)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution) and data access (downloaded ahead of time; see [Data sources](#data-sources)).
+Decided: the walkthrough game (Red/Blue/Yellow; see [Scope](#scope)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
 
 Still open:
 
 - How to collect the Bulbapedia walkthrough pages, since a scripted download got a 403 (see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)).
 - Whether to use Yellow's own walkthrough alongside Red/Blue's. [Scope](#scope) currently treats them as one corpus built from the Red/Blue pages, with Yellow's differences tagged.
-- Whether `get_evolution` takes a `game` input. Lechonk's evolution entries are labeled Scarlet/Violet, which suggests PokéAPI can give game-specific evolution methods. That would help with cases like Espeon, where the happiness needed may differ between games (see the spot-check above).
 - OpenAI model for chat, embedding model, and where to store the embeddings.
 - Programming language and chat interface framework.
 - Whether to include the LLM-as-judge stretch goal.
