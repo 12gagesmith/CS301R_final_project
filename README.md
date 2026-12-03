@@ -36,8 +36,24 @@ seconds, rebuilding it from scratch each time. Only English names and text are
 kept. The tables are described in
 [scripts/pokeapi_schema.sql](scripts/pokeapi_schema.sql).
 
-Check the database against known facts and the SPEC.md sample questions:
+Check the database and the lookup tools against known facts and the SPEC.md
+sample questions:
 
 ```bash
 .venv/bin/python -m pytest tests/
+```
+
+## Lookup tools
+
+[pokeguide/tools.py](pokeguide/tools.py) has the five PokéAPI lookup tools the
+chat model calls: `get_pokemon`, `filter_pokemon`, `get_type_matchups`,
+`get_evolution` and `get_encounters`. They read the database built above and
+return JSON-ready dicts. A failed lookup, such as an unknown Pokémon or a game
+with no encounter data, returns `{"error": ..., "message": ...}` instead of
+raising. `TOOL_SCHEMAS` holds their OpenAI definitions (Responses API, strict
+mode), and `TOOL_FUNCTIONS` maps each tool name to its function. See
+"Lookup tool design" in [SPEC.md](SPEC.md) for how each one behaves.
+
+```bash
+.venv/bin/python -c "from pokeguide import get_encounters; print(get_encounters('Pikachu', 'red'))"
 ```
