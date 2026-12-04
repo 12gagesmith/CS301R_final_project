@@ -58,6 +58,25 @@ mode), and `TOOL_FUNCTIONS` maps each tool name to its function. See
 .venv/bin/python -c "from pokeguide import get_encounters; print(get_encounters('Pikachu', 'red'))"
 ```
 
+## Walkthrough text
+
+`search_guide` will search Bulbapedia's Red/Blue and Yellow walkthroughs
+(CC BY-NC-SA 2.5). Bulbapedia blocks scripted downloads, so the 36 pages were
+exported once by hand through Special:Export and committed in
+`data/bulbapedia/raw/`. "Walkthrough collection" in [SPEC.md](SPEC.md) lists
+the pages and the export settings.
+
+Split the export into chunks for search:
+
+```bash
+.venv/bin/python scripts/build_walkthrough_chunks.py
+```
+
+This writes `data/bulbapedia/chunks.jsonl` (committed), one chunk per
+walkthrough section, and lists any templates it had no rule for. Rerun it after
+changing the export or the script. "Walkthrough parsing and chunking" in
+[SPEC.md](SPEC.md) has the rules.
+
 ## Chat
 
 The chat uses the OpenAI Responses API. Copy `.env.example` to `.env` and add
