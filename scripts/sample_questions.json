@@ -1,0 +1,18 @@
+[
+  {"id": 1, "turns": ["What are Gengar's base stats?"], "expected": "get_pokemon"},
+  {"id": 2, "turns": ["What's the fastest Water type?"], "expected": "filter_pokemon"},
+  {"id": 3, "turns": ["What's strong against Ghost?"], "expected": "get_type_matchups"},
+  {"id": 4, "turns": ["What's a good counter to Gengar?"], "expected": "Several calls: types, then matchups, then candidates"},
+  {"id": 5, "turns": ["How do I evolve Eevee into Espeon?"], "expected": "get_evolution"},
+  {"id": 6, "turns": ["Where can I catch Pikachu in Red?"], "expected": "get_encounters → Viridian Forest, Power Plant"},
+  {"id": 7, "turns": ["Where can I get Pikachu in Yellow?"], "expected": "get_encounters → it's the starter, not a wild catch"},
+  {"id": 8, "turns": ["Where can I catch Pikachu?"], "expected": "Asks which game first"},
+  {"id": 9, "turns": ["What type is Charmander?", "What about its evolutions?"], "expected": "Resolves \"its\" to Charmander from the chat history"},
+  {"id": 10, "turns": ["How do I beat Misty?"], "expected": "search_guide with the game set (not built yet: says it has no walkthrough information)"},
+  {"id": 11, "turns": ["How do I get through Rock Tunnel?"], "expected": "search_guide with the game set (not built yet: says it has no walkthrough information)"},
+  {"id": 12, "turns": ["Where can I catch Pikachu in Scarlet?"], "expected": "Says it has no data for that game"},
+  {"id": 13, "turns": ["Where can I catch Pikachu?", "Red", "What about Bulbasaur?"], "expected": "Uses Red for Bulbasaur without asking for the game again"},
+  {"id": 14, "turns": ["What type is Lechonk?"], "expected": "get_pokemon; shows the lookup tools cover Gen 9"},
+  {"id": 15, "turns": ["How do I beat Nessa in Sword?"], "expected": "Says there's no walkthrough for that game, even though get_encounters covers Sword/Shield"},
+  {"id": 16, "turns": ["What are Pikablu's stats?"], "expected": "Says the Pokémon doesn't exist instead of making up stats"}
+]

@@ -282,7 +282,7 @@ def test_pikachu_in_yellow_is_the_starter():  # question 7
     result = get_encounters("Pikachu", "yellow")
     assert result["encounters"] == [{
         "location": "Pallet Town",
-        "method": "Receive as a gift",
+        "method": "Starter (received at the start of the game)",
         "min_level": 5,
         "max_level": 5,
         "chance": 100,
@@ -300,7 +300,47 @@ def test_no_encounter_data_for_scarlet():  # question 12
 
 
 def test_bulbasaur_in_red():  # question 13 carries "Red" over to Bulbasaur
-    assert places(get_encounters("Bulbasaur", "red")) == {("Pallet Town", "Receive as a gift")}
+    assert places(get_encounters("Bulbasaur", "red")) == {("Pallet Town", STARTER)}
+
+
+STARTER = "Starter (received at the start of the game)"
+GIFT = "Receive as a gift"
+
+
+@pytest.mark.parametrize("pokemon, game, expected", [
+    ("Chikorita", "gold", {("New Bark Town", STARTER)}),
+    ("Snivy", "black-2", {("Aspertia City", STARTER)}),
+    ("Espeon", "colosseum", {("Outskirt Stand", STARTER)}),
+    # Gifts that are not the starter in that game.
+    ("Bulbasaur", "yellow", {("Cerulean City", GIFT)}),
+    ("Charmander", "x", {("Lumiose City", GIFT)}),
+    ("Eevee", "red", {("Celadon City", GIFT)}),
+    ("Pikachu", "red", {("Viridian Forest", "Walking in tall grass or a cave"),
+                        ("Kanto Power Plant", "Walking in tall grass or a cave")}),
+])
+def test_starters_and_other_gifts(pokemon, game, expected):
+    assert places(get_encounters(pokemon, game)) == expected
+
+
+def test_lets_go_starter_is_per_version():
+    pikachu = get_encounters("Pikachu", "lets-go-pikachu-lets-go-eevee")["encounters"]
+    starter = [e for e in pikachu if e["method"] == STARTER]
+    assert [(e["location"], e["versions"]) for e in starter] == [("Pallet Town", ["Let’s Go, Pikachu!"])]
+    assert ("Viridian Forest", "Walking in the overworld") in places({"encounters": pikachu})
+
+
+def test_starter_list_matches_the_database():
+    db = get_db()
+    version_names = {v.name for v in db.versions.values()}
+    species_names = {s["name"] for s in db.species.values()}
+    assert set(tools.STARTERS) <= version_names
+    assert {s for starters in tools.STARTERS.values() for s in starters} <= species_names
+    with_data = {
+        r["name"] for r in db.query(
+            "SELECT DISTINCT v.name FROM encounter e JOIN version v ON v.id = e.version_id WHERE v.name NOT LIKE 'the-%'"
+        )
+    }
+    assert with_data == set(tools.STARTERS)
 
 
 @pytest.mark.parametrize("game", ["red", "Red", "Pokémon Red Version", "red-blue", "Red/Blue"])
@@ -344,7 +384,7 @@ def test_no_encounters_shows_pre_evolutions():
     assert result["encounters"] == []
     assert "evolving" in result["note"]
     assert [p["pokemon"] for p in result["pre_evolutions"]] == ["Charmeleon", "Charmander"]
-    assert places(result["pre_evolutions"][1]) == {("Pallet Town", "Receive as a gift")}
+    assert places(result["pre_evolutions"][1]) == {("Pallet Town", STARTER)}
 
 
 def test_encounter_errors():

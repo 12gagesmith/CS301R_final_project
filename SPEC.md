@@ -1,6 +1,6 @@
 # Pokémon Guide Agent — Spec
 
-**Status:** In progress. Built: the PokéAPI download, the SQLite database, and the five PokéAPI lookup tools in `pokeguide/`. Not built yet: `search_guide` (collecting the Bulbapedia walkthroughs is blocked; see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)), the OpenAI chat loop and the UI.
+**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). Not built yet: `search_guide` (collecting the Bulbapedia walkthroughs is blocked; see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)) and the web UI.
 **Context:** CS301R (agent engineering) final project. The rubric asks the project to focus on at least one of four concepts: structured output, tool calling, LLM-as-judge, or embeddings.
 
 ## Summary
@@ -64,8 +64,64 @@ The five PokéAPI tools are in `pokeguide/tools.py` and read the local SQLite da
 - **`filter_pokemon(type, sort_by, second_type, ascending, limit, game, include_forms)`.** Type is optional. It returns the top 10 by default, plus anything tied with the last one. Alternate forms are included only with `include_forms`, and Gigantamax and Totem forms are always skipped.
 - **`get_type_matchups(types, game)`** takes one or two types. It returns each type's attacking matchups and the combined defensive multipliers (4x down to 0x).
 - **`get_evolution(pokemon)`** has no game input. It returns the whole family, and each method is labeled with the game PokéAPI lists it under. A method lists only the conditions that apply, plus a one-line summary.
-- **`get_encounters(pokemon, game)`** groups slots by place, method and conditions, with level range, combined chance and the versions each applies to (Ekans in `red-blue` is Red only). A species name includes its regional forms, labeled. A base game includes its DLC, labeled. When there are no encounters (Charizard in Red), it adds the pre-evolutions' encounters. When the game has no encounter data at all (Scarlet, #12), it returns `no_encounter_data`.
+- **`get_encounters(pokemon, game)`** groups slots by place, method and conditions, with level range, combined chance and the versions each applies to (Ekans in `red-blue` is Red only). A species name includes its regional forms, labeled. A base game includes its DLC, labeled. When there are no encounters (Charizard in Red), it adds the pre-evolutions' encounters. When the game has no encounter data at all (Scarlet, #12), it returns `no_encounter_data`. PokéAPI lists starters as ordinary gifts, so a hand-written list of each version's starters (`STARTERS` in `tools.py`, decided 2026-12-03) relabels those gifts "Starter (received at the start of the game)" (#7). Gifts of the same species in other games, such as Bulbasaur in Cerulean City in Yellow, stay gifts.
 - **OpenAI definitions.** `TOOL_SCHEMAS` uses the Responses API format with strict mode, so optional parameters are required but nullable. `TOOL_FUNCTIONS` maps each tool name to its function.
+
+## Chat loop
+
+_Status: approved and built · 2026-12-03. The code follows the chat loop in the hw1f homework (`chat_tools.py`)._
+
+### Goal
+
+A terminal chat that answers Pokémon questions by letting the OpenAI model call the five lookup tools. Also a script that runs the sample questions, so the answers can be checked after each prompt change. A web UI comes later and calls the same loop.
+
+### Must have
+
+- **The loop** (`pokeguide/agent.py`). It sends the conversation and `TOOL_SCHEMAS` to the Responses API and runs every tool the model calls. When the model calls several at once, they all run, in order. The loop sends the results back and repeats until the model answers in text.
+- **The app keeps the history.** The history is the list of Responses API input items: user messages, the model's output items (tool calls included) and the tool results. All of it is sent on every request, with no `previous_response_id`.
+- **System prompt rules** (in `pokeguide/system_prompt.md`):
+  - Look up Pokémon facts with the tools. Never answer them from memory.
+  - When a question depends on the game, such as where to catch something, and the user hasn't named one, ask which game. Reuse that game for the rest of the chat until the user names another (#8, #13). The model does this from the history, so the app doesn't track the game separately.
+  - Once the user has named a game, pass it to the tools that take an optional `game`.
+  - Say how a Pokémon is obtained, such as starter, gift or wild, using the encounter method (#7).
+  - When a tool returns an error, say so plainly, and offer any `did_you_mean` names (#12, #16).
+  - Strategy questions, such as how to beat a gym leader, aren't covered until `search_guide` exists. Say so instead of answering from memory (#10, #11, #15).
+  - Keep answers short, in plain text that reads well in a terminal.
+- **Terminal chat** (`python -m pokeguide`). It shows a `> ` prompt. Each tool call prints as one plain line before the answer, such as `→ get_pokemon(name="Gengar")`, with null arguments left out. One small function does that printing, so it's easy to remove. Ctrl-D, Ctrl-C, `quit` or `exit` ends the chat.
+- **Model.** The default is `gpt-6-luna` (ID checked against OpenAI's model docs) with reasoning effort `low` (hw1f used `none`). Both defaults are set in `pokeguide/agent.py`. `OPENAI_MODEL` and `OPENAI_REASONING_EFFORT` lines in `.env` override them, and the chat's and the runner's `--model` and `--reasoning` flags override those.
+- **API key.** `OPENAI_API_KEY` goes in a `.env` file at the project root, loaded with `python-dotenv`. `.env` is added to `.gitignore`, and `.env.example` shows the format. If the key is missing, the app prints one line saying so and exits.
+- **Sample-question runner** (`scripts/run_sample_questions.py`). It runs the 16 sample questions against the real API, each in a fresh conversation.
+  - #9 and #13 run as scripted multi-turn conversations. #9 starts with a Charmander question, and #13 goes "Where can I catch Pikachu?" → "Red" → "What about Bulbasaur?"
+  - The questions and their expected behavior live in `scripts/sample_questions.json`, so the judge can reuse them later.
+  - Each run is saved to `runs/<timestamp>/`, which is gitignored. `transcripts.json` holds the full history and token counts, for the judge later, and `transcripts.md` is for reading.
+  - `--only 6 7` runs a subset. There's no automatic grading.
+- **Unit tests** (`tests/test_agent.py`). They use a fake OpenAI client, so they make no API calls and cost nothing. They cover:
+  - a tool call being run and its result sent back
+  - several calls in one round
+  - a text answer ending the loop
+  - the round limit
+  - a crashing tool and an unknown tool name coming back as error results
+
+### Failure handling (my defaults, easy to change)
+
+- **Round limit:** at most 8 rounds of tool calls per user message. After that, the chat says it couldn't finish, and the conversation continues.
+- **A tool that crashes:** this means a tool that raises instead of returning its usual error dict, gets bad arguments, or has an unknown name. The model gets `{"error": "tool_failed", "message": ...}` and can tell the user, so the chat doesn't crash.
+- **An OpenAI error:** for a network problem, a rate limit or a bad key, the terminal prints a short message and you can try again. The failed question isn't added to the history. The runner records the error and moves on to the next question.
+
+### Not now
+
+- A web chat UI.
+- `search_guide` and the walkthrough data.
+- Automatic grading (LLM-as-judge).
+- Showing answers word by word as they arrive.
+- Saving terminal chats between sessions, or flags to hide or expand the tool-call lines.
+
+### Done when
+
+- `python -m pokeguide` answers "What are Gengar's base stats?" with a `→ get_pokemon(...)` line and the correct stats.
+- "Where can I catch Pikachu?" gets a question back asking which game. After "Red", "What about Bulbasaur?" uses Red without asking again.
+- `pytest` passes, including the new loop tests, with no API key set.
+- The runner finishes all 16 questions and writes `transcripts.json` and `transcripts.md`. I check each answer against the [Evaluation](#evaluation) table and list which ones match.
 
 ## Data sources
 
@@ -226,8 +282,8 @@ Still open:
 
 - How to collect the Bulbapedia walkthrough pages, since a scripted download got a 403 (see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)).
 - Whether to use Yellow's own walkthrough alongside Red/Blue's. [Scope](#scope) currently treats them as one corpus built from the Red/Blue pages, with Yellow's differences tagged.
-- OpenAI model for chat, embedding model, and where to store the embeddings.
-- Programming language and chat interface framework.
+- Embedding model, and where to store the embeddings. (The chat model is decided: `gpt-6-luna`; see [Chat loop](#chat-loop).)
+- Web chat UI framework. (The language is Python, and the first interface is a terminal chat; see [Chat loop](#chat-loop).)
 - Whether to include the LLM-as-judge stretch goal.
 
 For later, once more games are added (see [Adding more games](#adding-more-games)):

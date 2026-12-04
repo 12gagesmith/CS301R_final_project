@@ -444,6 +444,37 @@ def get_evolution(pokemon: str) -> dict:
 
 # get_encounters -----------------------------------------------------------------------------
 
+# Each version's starter Pokémon (species names), for the versions that have encounter
+# data. PokéAPI lists a starter as an ordinary gift, the same as Eevee in Celadon City,
+# so this list is the one hand-written fact in the tools. Gifts of these species in
+# other games (Bulbasaur in Cerulean City in Yellow) are not starters.
+_KANTO = ("bulbasaur", "charmander", "squirtle")
+_JOHTO = ("chikorita", "cyndaquil", "totodile")
+_HOENN = ("treecko", "torchic", "mudkip")
+_SINNOH = ("turtwig", "chimchar", "piplup")
+_UNOVA = ("snivy", "tepig", "oshawott")
+_KALOS = ("chespin", "fennekin", "froakie")
+_ALOLA = ("rowlet", "litten", "popplio")
+_GALAR = ("grookey", "scorbunny", "sobble")
+STARTERS: dict[str, tuple[str, ...]] = {
+    "red-japan": _KANTO, "green-japan": _KANTO, "blue-japan": _KANTO,
+    "red": _KANTO, "blue": _KANTO, "yellow": ("pikachu",),
+    "gold": _JOHTO, "silver": _JOHTO, "crystal": _JOHTO,
+    "ruby": _HOENN, "sapphire": _HOENN, "emerald": _HOENN,
+    "colosseum": ("espeon", "umbreon"), "xd": ("eevee",),
+    "firered": _KANTO, "leafgreen": _KANTO,
+    "diamond": _SINNOH, "pearl": _SINNOH, "platinum": _SINNOH,
+    "heartgold": _JOHTO, "soulsilver": _JOHTO,
+    "black": _UNOVA, "white": _UNOVA, "black-2": _UNOVA, "white-2": _UNOVA,
+    "x": _KALOS, "y": _KALOS,
+    "omega-ruby": _HOENN, "alpha-sapphire": _HOENN,
+    "sun": _ALOLA, "moon": _ALOLA, "ultra-sun": _ALOLA, "ultra-moon": _ALOLA,
+    "lets-go-pikachu": ("pikachu",), "lets-go-eevee": ("eevee",),
+    "sword": _GALAR, "shield": _GALAR,
+}
+STARTER_METHOD = "Starter (received at the start of the game)"
+
+
 def _place_key(name: str) -> str:
     """'Road 4' and 'Route 4', or 'Mount Moon' and 'Mt. Moon', compare equal."""
     return key(re.sub(r"^Road ", "Route ", name).replace("Mount ", "Mt. "))
@@ -500,7 +531,10 @@ def _encounters(db, pokemon_ids: list[int], versions) -> list[dict]:
     merged: dict[tuple, dict] = {}
     for (pokemon_id, version_id, area_id, method_id, conditions), slot in slots.items():
         version = db.versions[version_id]
-        mk = (pokemon_id, area_id, method_id, conditions, slot["min"], slot["max"], slot["chance"], version.dlc)
+        species = db.species[db.pokemon[pokemon_id]["species_id"]]["name"]
+        starter = slot["row"]["method_name"] == "gift" and species in STARTERS.get(version.name, ())
+        mk = (pokemon_id, area_id, method_id, conditions, slot["min"], slot["max"], slot["chance"],
+              version.dlc, starter)
         entry = merged.get(mk)
         if entry is None:
             r = slot["row"]
@@ -514,7 +548,7 @@ def _encounters(db, pokemon_ids: list[int], versions) -> list[dict]:
             if r["area_count"] > 1 and _place_key(r["area"]) != _place_key(entry["location"]):
                 entry["area"] = r["area"]
             entry.update({
-                "method": r["method"] or humanize(r["method_name"]),
+                "method": STARTER_METHOD if starter else (r["method"] or humanize(r["method_name"])),
                 "min_level": slot["min"],
                 "max_level": slot["max"],
                 "chance": slot["chance"],
@@ -711,7 +745,7 @@ TOOL_SCHEMAS = [
     _function(
         "get_encounters",
         "Where and how to get a Pokémon in one game: location, method (walking, surfing, "
-        "fishing, gift, ...), level range, chance and conditions (time of day, weather, ...). "
+        "fishing, gift, starter, ...), level range, chance and conditions (time of day, weather, ...). "
         "A species name includes its regional forms; a base game includes its DLC. When the "
         "Pokémon has no encounters there, its pre-evolutions' encounters are included. "
         "PokéAPI has no encounter data from Brilliant Diamond/Shining Pearl onward, and the "

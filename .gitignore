@@ -9,3 +9,9 @@ data/pokeapi/
 
 # macOS
 .DS_Store
+
+# OpenAI API key (see .env.example)
+.env
+
+# Sample-question runs (scripts/run_sample_questions.py)
+runs/

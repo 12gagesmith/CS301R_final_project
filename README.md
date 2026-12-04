@@ -57,3 +57,29 @@ mode), and `TOOL_FUNCTIONS` maps each tool name to its function. See
 ```bash
 .venv/bin/python -c "from pokeguide import get_encounters; print(get_encounters('Pikachu', 'red'))"
 ```
+
+## Chat
+
+The chat uses the OpenAI Responses API. Copy `.env.example` to `.env` and add
+your OpenAI API key (`.env` is gitignored). It defaults to `gpt-6-luna` with
+reasoning effort `low`. `OPENAI_MODEL` and `OPENAI_REASONING_EFFORT` in `.env`,
+or `--model` and `--reasoning`, change that.
+
+Chat in the terminal. Each tool the model calls prints as one line before the
+answer. Type `quit`, or press Ctrl-D, to leave.
+
+```bash
+.venv/bin/python -m pokeguide
+```
+
+Run the SPEC.md sample questions and save the conversations to
+`runs/<timestamp>/`. `transcripts.md` is for reading, and `transcripts.json`
+also holds every tool result. `--only 6 7` runs some of them.
+
+```bash
+.venv/bin/python scripts/run_sample_questions.py
+```
+
+The loop is in [pokeguide/agent.py](pokeguide/agent.py) and the system prompt is
+in [pokeguide/system_prompt.md](pokeguide/system_prompt.md). See "Chat loop" in
+[SPEC.md](SPEC.md) for the design.
