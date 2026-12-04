@@ -1,6 +1,6 @@
 # Pokémon Guide Agent — Spec
 
-**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). Not built yet: `search_guide` (collecting the Bulbapedia walkthroughs is blocked; see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)) and the web UI.
+**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). Not built yet: `search_guide` and the web UI. The walkthrough pages are exported to `data/bulbapedia/raw/` (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), and parsing them is next.
 **Context:** CS301R (agent engineering) final project. The rubric asks the project to focus on at least one of four concepts: structured output, tool calling, LLM-as-judge, or embeddings.
 
 ## Summary
@@ -126,7 +126,7 @@ A terminal chat that answers Pokémon questions by letting the OpenAI model call
 ## Data sources
 
 - **PokéAPI** ([pokeapi.co](https://pokeapi.co)): free; covers stats, types, evolutions, moves, catch locations, and Pokédex flavor text for all 9 generations (1,025 Pokémon). Catch locations are the exception: they're missing for the newest games (see below).
-- **Walkthrough text** for `search_guide`: PokéAPI doesn't appear to include walkthroughs, so this comes from **Bulbapedia** (the "Walkthrough:Pokémon Red and Blue" pages), fetched once through its MediaWiki API rather than by scraping HTML, and stored locally. Bulbapedia's policy (checked 2026-11-09) allows this use as long as any data taken from it is properly attributed, so the app and README credit Bulbapedia for the walkthrough text.
+- **Walkthrough text** for `search_guide`: PokéAPI doesn't appear to include walkthroughs, so this comes from **Bulbapedia** (its Red/Blue and Yellow walkthroughs), exported once by hand through Special:Export and stored in the repo (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)). Bulbapedia's policy (checked 2026-11-09) allows this use as long as any data taken from it is properly attributed, so the app and README credit Bulbapedia for the walkthrough text.
   - Not used: GameFAQs and Serebii guides, which are copyrighted by their authors and not openly licensed.
   - Fallback if Bulbapedia's terms don't allow this use: write short notes for the 8 gyms and key dungeons ourselves.
 
@@ -138,7 +138,7 @@ All data is **downloaded ahead of time**, and the tools never call PokéAPI live
 - PokéAPI's fair-use policy asks clients to cache data locally.
 - Fixed local data makes evaluation runs repeatable.
 
-The Bulbapedia walkthrough text is saved locally in the same way, and the embedding step runs over the saved copy.
+The Bulbapedia walkthrough text is also saved locally, from a one-time export done by hand (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), and the embedding step runs over the saved copy.
 
 ### PokéAPI findings
 
@@ -173,9 +173,25 @@ Data to spot-check:
 
 **Red/Blue/Yellow:** Red/Blue and Yellow each have their *own* walkthrough, with 18 pages each (a main page plus 17 parts) and no flagged pages. The page source is 301 KB for Red/Blue and 286 KB for Yellow. That includes wiki formatting and tables, so the readable text is smaller.
 
-**Access:** scripted requests (`curl`) to both the API and the regular pages returned a 403. The block appears to come from Cloudflare's bot protection. The same API requests worked in a regular browser, so the pages are public, but the one-time download script described in [Data access](#data-access) won't work as-is. Check Bulbapedia's rules on automated access before collecting anything. Fallbacks for about 36 pages: save them by hand, or use MediaWiki's Special:Export page (not tried on Bulbapedia).
+**Access:** scripted requests (`curl`) to both the API and the regular pages returned a 403. The block appears to come from Cloudflare's bot protection. The same API requests worked in a regular browser, so the pages are public, but the one-time download script described in [Data access](#data-access) won't work as-is. Special:Export works in a browser, and it's the chosen method (checked 2026-12-04; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)).
 
 **License:** Bulbapedia's text is under CC BY-NC-SA 2.5, according to its API. Besides attribution, that means noncommercial use only. If the collected text is published (for example, in a public repo), it has to stay under the same license.
+
+### Walkthrough collection (decided 2026-12-04)
+
+- **Method:** one export by hand through [Special:Export](https://bulbapedia.bulbagarden.net/wiki/Special:Export) in a browser. A script can't fetch the pages (403), and Special:Export returns every page in one XML file.
+- **Access rules (checked 2026-12-04):** Bulbapedia's robots.txt allows `/wiki/` pages, Special:Export included, and asks for a 5-second crawl delay. Bulbapedia has no policy on bots that only read: [Bulbapedia:Bots](https://bulbapedia.bulbagarden.net/wiki/Bulbapedia:Bots) covers only accounts that edit.
+- **Pages:** both walkthroughs, kept separate (36 pages). Red/Blue chunks get the game ID `red-blue`, and Yellow chunks get `yellow`. The Red/Blue walkthrough doesn't mention Yellow (Part 5, which covers Misty's gym, has no Yellow notes), so Yellow's differences can't be tagged inside the Red/Blue text.
+  - `Walkthrough:Pokémon Red and Blue`, plus `/Part 1` to `/Part 17`
+  - `Walkthrough:Pokémon Yellow`, plus `/Part 1` to `/Part 17`
+- **Export settings:** current revision only, saved as a file, and "Include templates" left off. That option adds the templates' own source code, not their output.
+- **Where it goes:** `data/bulbapedia/raw/`, committed to git with the notice file, because a script can't download it again. (`data/pokeapi/` stays gitignored because its script can.)
+- **What's in it:** each page's title, revision ID, timestamp and wikitext. The wikitext is mostly templates (Part 5 alone uses about 50):
+  - Layout templates such as `{{roundy}}`, the color templates and `{{sign}}` carry no text.
+  - Inline templates become words: `{{p|Starmie}}` is Starmie, `{{rt|3|Kanto}}` is Route 3, `{{badge|Cascade}}` is the Cascade Badge.
+  - Data templates hold the facts a gym question needs. `{{Party}}` and `{{Pokémon}}` use named fields (a leader's team, levels and moves). `{{Trainerentry}}`, `{{catch/entry1}}` and the item lists use numbered fields.
+
+  How to turn each one into text is part of the parsing step, which is still to design.
 
 ## Licensing
 
@@ -211,8 +227,6 @@ Changes: converted from wiki markup to plain text and split into
 sections for search. These files remain under CC BY-NC-SA 2.5.
 ```
 
-Drop the Yellow line if only the Red/Blue walkthrough is used (see [Open decisions](#open-decisions)).
-
 These requirements are a reading of the license and Bulbapedia's page, not legal advice. If the class has its own rules about third-party data, those apply as well.
 
 ## Scope
@@ -220,7 +234,7 @@ These requirements are a reading of the license and Bulbapedia's page, not legal
 **In scope (initial version):**
 
 - PokéAPI lookup tools for every game that has data.
-- Walkthrough search for **Red/Blue/Yellow** only. These games have the most complete encounter data in the sample (the fuller check is still to do), the shortest walkthrough to chunk and embed, and most of the sample questions are set in them. Red/Blue and Yellow share one walkthrough corpus. The sections that differ between them (starter, gym teams) are tagged in the chunk metadata.
+- Walkthrough search for **Red/Blue and Yellow** only. These games have the most complete encounter data in the sample (the fuller check is still to do), the shortest walkthrough to chunk and embed, and most of the sample questions are set in them. Each game uses its own Bulbapedia walkthrough, so Yellow answers come from Yellow's text (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)).
 - Clear "I don't have data for that" answers for games outside the data.
 
 **Later:** walkthroughs for more games, once the first game is working (see [Adding more games](#adding-more-games)).
@@ -233,7 +247,7 @@ The eventual goal is to cover every main-series game that has a Bulbapedia walkt
 
 **What changes:**
 
-- **Collection.** Saving hundreds of pages by hand isn't practical. MediaWiki's Special:Export page takes a list of page titles in the browser and returns one XML file. It hasn't been tried on Bulbapedia, and Bulbapedia's rules on automated access still need checking.
+- **Collection.** Saving hundreds of pages by hand isn't practical. MediaWiki's Special:Export page takes a list of page titles in the browser and returns one XML file. It works on Bulbapedia (checked 2026-12-04), and the first two walkthroughs are collected with it, so adding a game means exporting its page titles the same way.
 - **Parsing.** Each generation's walkthroughs use different templates and tables. A real wikitext parser (for example, `mwparserfromhell` in Python) will hold up better than cleaning the markup with regular expressions.
 - **Game filter.** Misty appears in the Red/Blue, Yellow, Gold/Silver, FireRed/LeafGreen, and Let's Go walkthroughs, among others. With one game the filter barely matters. With many, it's what keeps answers from mixing games up.
 - **Keyword search.** Embeddings blur names and numbers: "Route 12" and "Route 21" look almost the same. With more text, combine keyword search with the embedding search. If the chunks are in SQLite, its built-in full-text search (FTS5) covers this.
@@ -242,7 +256,7 @@ The eventual goal is to cover every main-series game that has a Bulbapedia walkt
 
 **Build the first version this way:**
 
-- **PokéAPI game IDs everywhere.** Use PokéAPI's version-group names (such as `red-blue`, `yellow`, and `sword-shield`) as game IDs in tool inputs, chunk metadata, and the walkthrough list. PokéAPI maps each version (`red`) to its group (`red-blue`), so when the user says "Red," `get_encounters` and `search_guide` agree on the game. A chunk can carry more than one ID: in the shared Red/Blue/Yellow corpus, sections that apply to both games get both `red-blue` and `yellow`.
+- **PokéAPI game IDs everywhere.** Use PokéAPI's version-group names (such as `red-blue`, `yellow`, and `sword-shield`) as game IDs in tool inputs, chunk metadata, and the walkthrough list. PokéAPI maps each version (`red`) to its group (`red-blue`), so when the user says "Red," `get_encounters` and `search_guide` agree on the game. Red/Blue chunks get `red-blue` and Yellow chunks get `yellow`, each from its own walkthrough.
 - **One store for all chunks.** Keep every chunk in one place with a game field, not one file per game.
 - **No per-game code.** The processing script takes a list of (walkthrough page, game ID) pairs, so adding a game means adding to that list.
 - **Allowed games come from the data.** `search_guide`'s list of games comes from the walkthroughs that have been loaded, so the "no walkthrough for that game" answer (#15) stays correct as games are added.
@@ -276,12 +290,11 @@ Sample questions:
 
 ## Open decisions
 
-Decided: the walkthrough game (Red/Blue/Yellow; see [Scope](#scope)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
+Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
 
 Still open:
 
-- How to collect the Bulbapedia walkthrough pages, since a scripted download got a 403 (see [Bulbapedia findings](#bulbapedia-findings-checked-2026-11-09)).
-- Whether to use Yellow's own walkthrough alongside Red/Blue's. [Scope](#scope) currently treats them as one corpus built from the Red/Blue pages, with Yellow's differences tagged.
+- How to parse and chunk the exported wikitext, including what each template becomes (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)).
 - Embedding model, and where to store the embeddings. (The chat model is decided: `gpt-6-luna`; see [Chat loop](#chat-loop).)
 - Web chat UI framework. (The language is Python, and the first interface is a terminal chat; see [Chat loop](#chat-loop).)
 - Whether to include the LLM-as-judge stretch goal.
