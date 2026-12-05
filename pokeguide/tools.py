@@ -1,10 +1,12 @@
-"""The PokéAPI lookup tools the chat model can call, and their OpenAI definitions.
+"""The tools the chat model can call, and their OpenAI definitions.
 
-Every tool returns a JSON-ready dict. A lookup that fails in a way the model
-should tell the user about (an unknown Pokémon, a game with no encounter data,
-...) returns {"error": code, "message": ..., "did_you_mean": [...]} instead
-of raising. Error codes: not_found, unknown_game, unknown_type, not_in_game,
-no_encounter_data, invalid_argument.
+Five lookup tools read the local PokéAPI database, and search_guide searches
+the Bulbapedia walkthroughs (see pokeguide/guide.py). Every tool returns a
+JSON-ready dict. A lookup that fails in a way the model should tell the user
+about (an unknown Pokémon, a game with no encounter data, ...) returns
+{"error": code, "message": ..., "did_you_mean": [...]} instead of raising.
+Error codes: not_found, unknown_game, unknown_type, not_in_game,
+no_encounter_data, no_walkthrough, no_guide_data, invalid_argument.
 
 TOOL_SCHEMAS holds the definitions in the OpenAI Responses API format with
 strict mode on, and TOOL_FUNCTIONS maps each tool name to its function.
@@ -17,6 +19,7 @@ import re
 from collections.abc import Callable
 from math import prod
 
+from pokeguide import guide
 from pokeguide.db import ToolError, get_db, humanize, key
 
 DEFAULT_LIMIT = 10
@@ -610,6 +613,37 @@ def get_encounters(pokemon: str, game: str) -> dict:
     return result
 
 
+# search_guide ----------------------------------------------------------------------------------
+
+@_tool
+def search_guide(query: str, game: str) -> dict:
+    """The walkthrough sections for one game most similar to the query, best first."""
+    if not query or not query.strip():
+        raise ToolError("invalid_argument", "A query is required: the people, places or items to look for.")
+    if not game:
+        raise ToolError("invalid_argument", "A game is required. Ask the user which game they are playing.")
+    db = get_db()
+    g = db.resolve_game(game)
+    store = guide.get_store()
+    if g.group_name not in store.games:
+        group_ids = {db.groups[group_id]["name"]: group_id for group_id in db.groups}
+        covered = sorted((group_ids[name] for name in store.games), key=lambda i: db.groups[i]["sort_order"])
+        raise ToolError(
+            "no_walkthrough",
+            f"There is no walkthrough for {g.display_name} yet.",
+            games_with_walkthroughs=[db.group_display[i] for i in covered],
+        )
+    results = store.search(guide.embed_query(query, store.model), g.group_name)
+    return {
+        "game": db.group_display[g.group_id],
+        "query": query,
+        "results": [
+            {"id": chunk.id, "score": round(score, 3), "url": chunk.url, "text": chunk.text}
+            for score, chunk in results
+        ],
+    }
+
+
 # OpenAI tool definitions -----------------------------------------------------------------------
 
 # Version-group IDs in release order (tests check this against the database).
@@ -759,6 +793,24 @@ TOOL_SCHEMAS = [
             "game": {"type": "string", "description": _GAME_TEXT},
         },
     ),
+    _function(
+        "search_guide",
+        "Search Bulbapedia's walkthrough for one game: how to beat gym leaders, the rival and "
+        "other important battles (their teams, levels and moves), how to get through caves "
+        "and buildings, puzzles, story steps and where items are. Returns the 5 most similar "
+        "walkthrough sections, best first, each with a similarity score, its Bulbapedia page "
+        "link and its text. Returns an error for games with no walkthrough, listing the games "
+        "that have one. If the user has not said which game, ask before calling.",
+        {
+            "query": {
+                "type": "string",
+                "description": "A short phrase naming the people, places and items to look for, "
+                               "e.g. 'Misty Cerulean Gym' for 'How do I beat Misty?'. Fill in names "
+                               "from earlier in the conversation instead of 'her' or 'there'.",
+            },
+            "game": {"type": "string", "description": _GAME_TEXT},
+        },
+    ),
 ]
 
 TOOL_FUNCTIONS: dict[str, Callable[..., dict]] = {
@@ -767,4 +819,5 @@ TOOL_FUNCTIONS: dict[str, Callable[..., dict]] = {
     "get_type_matchups": get_type_matchups,
     "get_evolution": get_evolution,
     "get_encounters": get_encounters,
+    "search_guide": search_guide,
 }

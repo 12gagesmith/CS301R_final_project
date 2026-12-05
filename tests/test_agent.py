@@ -294,5 +294,7 @@ def test_sample_questions_file():
     assert all(q["turns"] and q["expected"] for q in questions)
     assert [q["turns"] for q in questions if len(q["turns"]) > 1] == [
         ["What type is Charmander?", "What about its evolutions?"],
+        ["How do I beat Misty?", "Red"],
+        ["How do I get through Rock Tunnel?", "Red"],
         ["Where can I catch Pikachu?", "Red", "What about Bulbasaur?"],
     ]

@@ -52,7 +52,7 @@ sample questions:
 ## Lookup tools
 
 [pokeguide/tools.py](pokeguide/tools.py) has the five PokéAPI lookup tools the
-chat model calls: `get_pokemon`, `filter_pokemon`, `get_type_matchups`,
+chat model calls, plus `search_guide` (see [Walkthrough text](#walkthrough-text)): `get_pokemon`, `filter_pokemon`, `get_type_matchups`,
 `get_evolution` and `get_encounters`. They read the database built above and
 return JSON-ready dicts. A failed lookup, such as an unknown Pokémon or a game
 with no encounter data, returns `{"error": ..., "message": ...}` instead of
@@ -66,7 +66,7 @@ mode), and `TOOL_FUNCTIONS` maps each tool name to its function. See
 
 ## Walkthrough text
 
-`search_guide` will search Bulbapedia's Red/Blue and Yellow walkthroughs
+`search_guide` searches Bulbapedia's Red/Blue and Yellow walkthroughs
 (CC BY-NC-SA 2.5). Bulbapedia blocks scripted downloads, so the 36 pages were
 exported once by hand through Special:Export and committed in
 `data/bulbapedia/raw/`. "Walkthrough collection" in [SPEC.md](SPEC.md) lists
@@ -83,6 +83,24 @@ and `data/bulbapedia/NOTICE`, which credits Bulbapedia and lists the source
 pages. Both are committed. It also lists any templates it had no rule for.
 Rerun it after changing the export or the script. "Walkthrough parsing and chunking" in
 [SPEC.md](SPEC.md) has the rules.
+
+Then embed the chunks for search. This needs the OpenAI API key from `.env`
+(see [Chat](#chat)) and costs well under a cent:
+
+```bash
+.venv/bin/python scripts/build_walkthrough_embeddings.py
+```
+
+This writes `data/bulbapedia/walkthroughs.sqlite` (about 2 MB, gitignored): each
+chunk with its `text-embedding-3-small` embedding. Rerun it after rebuilding the
+chunks. Until it's built, `search_guide` returns a `no_guide_data` error and the
+other tools work as usual.
+
+`search_guide(query, game)` in [pokeguide/tools.py](pokeguide/tools.py) embeds
+the query and returns the game's 5 most similar sections, each with its score,
+Bulbapedia link and text. The store and the search are in
+[pokeguide/guide.py](pokeguide/guide.py). See "`search_guide` design" and
+"Walkthrough embeddings" in [SPEC.md](SPEC.md).
 
 ## Chat
 

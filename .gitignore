@@ -7,6 +7,10 @@ __pycache__/
 # PokéAPI download cache and built database (rebuild with the scripts in scripts/)
 data/pokeapi/
 
+# Walkthrough embedding store (rebuild with scripts/build_walkthrough_embeddings.py)
+data/bulbapedia/walkthroughs.sqlite
+data/bulbapedia/walkthroughs.sqlite.tmp
+
 # macOS
 .DS_Store
 

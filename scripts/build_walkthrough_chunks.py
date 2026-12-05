@@ -497,6 +497,9 @@ Files:
   item lists and other tables rewritten as lines of text, and split into
   one piece per walkthrough section for search. The main pages are in the
   raw export only; the chunks come from the parts.
+- walkthroughs.sqlite (built locally by scripts/build_walkthrough_embeddings.py,
+  not in the repository): the chunks from chunks.jsonl with an embedding of
+  each.
 
 Source pages (the revision of each part is recorded in the raw export):
 {chr(10).join(sources)}
