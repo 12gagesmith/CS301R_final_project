@@ -158,6 +158,25 @@ def test_main_pages_are_recognized():
     assert build.match_walkthrough("Walkthrough:Pokémon Yellow/Part 12") == ("yellow", 12)
 
 
+# The notice file ----------------------------------------------------------------------
+
+def test_part_ranges():
+    assert build.part_range([3, 1, 2]) == "parts 1–3"
+    assert build.part_range([2, 5]) == "parts 2, 5"
+    assert build.part_range([4]) == "part 4"
+
+
+def test_export_date_comes_from_the_file_name():
+    assert build.export_date(Path("Bulbapedia-20261204183210.xml")) == "2026-12-04"
+    assert build.export_date(Path("walkthroughs.xml")) is None
+
+
+def test_page_urls_are_encoded():
+    assert build.page_url("Walkthrough:Pokémon Red and Blue") == (
+        "https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Red_and_Blue"
+    )
+
+
 # The committed chunks -----------------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -176,6 +195,25 @@ def test_committed_chunks_match_a_fresh_build(chunks):
     built, unhandled = build.build_chunks(build.DEFAULT_RAW_DIR)
     assert built == chunks, "chunks.jsonl is out of date; run scripts/build_walkthrough_chunks.py"
     assert not unhandled
+
+
+def test_committed_notice_matches_a_fresh_build():
+    notice = build.DEFAULT_NOTICE.read_text(encoding="utf-8")
+    assert notice == build.notice_text(build.DEFAULT_RAW_DIR), (
+        "NOTICE is out of date; run scripts/build_walkthrough_chunks.py"
+    )
+
+
+def test_notice_credits_bulbapedia_and_lists_the_sources():
+    notice = build.DEFAULT_NOTICE.read_text(encoding="utf-8")
+    assert notice.startswith("The files in this folder are adapted from Bulbapedia")
+    assert "https://creativecommons.org/licenses/by-nc-sa/2.5/" in notice
+    assert "may not be used commercially" in notice
+    assert "- Walkthrough:Pokémon Red and Blue, parts 1–17" in notice
+    assert "- Walkthrough:Pokémon Yellow, parts 1–17" in notice
+    assert "Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4244618" in notice
+    assert "Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4245550" in notice
+    assert notice.rstrip().endswith("Pokémon and Pokémon character names are trademarks of Nintendo.")
 
 
 def test_chunks_cover_both_games_from_part_pages_only(chunks):

@@ -2,11 +2,13 @@
 """Build the walkthrough chunks for search_guide from the Bulbapedia export.
 
 Reads every Special:Export XML file in data/bulbapedia/raw/ and writes
-data/bulbapedia/chunks.jsonl, one chunk per line. "Walkthrough parsing and
-chunking" in SPEC.md has the rules.
+data/bulbapedia/chunks.jsonl, one chunk per line, plus data/bulbapedia/NOTICE,
+which credits Bulbapedia and lists the source pages as the license requires.
+"Walkthrough parsing and chunking" and "Licensing" in SPEC.md have the rules.
 
 Usage:
-    python scripts/build_walkthrough_chunks.py [--raw-dir data/bulbapedia/raw] [--out data/bulbapedia/chunks.jsonl]
+    python scripts/build_walkthrough_chunks.py [--raw-dir data/bulbapedia/raw]
+        [--out data/bulbapedia/chunks.jsonl] [--notice data/bulbapedia/NOTICE]
 
 A chunk is one level-3 (===) section with its subsections, or the text under
 a level-2 (==) heading before its first ===. Its text starts with a heading
@@ -28,6 +30,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 import mwparserfromhell
 from mwparserfromhell.nodes import (
@@ -46,6 +49,9 @@ from mwparserfromhell.wikicode import Wikicode
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RAW_DIR = ROOT / "data" / "bulbapedia" / "raw"
 DEFAULT_OUT = ROOT / "data" / "bulbapedia" / "chunks.jsonl"
+DEFAULT_NOTICE = ROOT / "data" / "bulbapedia" / "NOTICE"
+BULBAPEDIA = "https://bulbapedia.bulbagarden.net"
+LICENSE_URL = "https://creativecommons.org/licenses/by-nc-sa/2.5/"
 
 # Each walkthrough's main page and the PokéAPI version group it covers. Its
 # parts are the pages named "<main page>/Part N". To add a game, export its
@@ -431,14 +437,88 @@ def build_chunks(raw_dir: Path) -> tuple[list[dict], Counter[str]]:
     return chunks, renderer.unhandled
 
 
-def write_chunks(chunks: list[dict], out: Path) -> None:
+# The notice file ----------------------------------------------------------------------
+
+def page_url(title: str) -> str:
+    return f"{BULBAPEDIA}/wiki/{quote(title.replace(' ', '_'), safe=':/')}"
+
+
+def part_range(parts: list[int]) -> str:
+    """[1, 2, 3] -> 'parts 1–3'; [2, 5] -> 'parts 2, 5'; [4] -> 'part 4'."""
+    parts = sorted(parts)
+    if len(parts) == 1:
+        return f"part {parts[0]}"
+    if parts == list(range(parts[0], parts[-1] + 1)):
+        return f"parts {parts[0]}–{parts[-1]}"
+    return "parts " + ", ".join(map(str, parts))
+
+
+def export_date(path: Path) -> str | None:
+    """Special:Export names its file after the time of the export: Bulbapedia-20261204183210.xml."""
+    match = re.match(r"Bulbapedia-(\d{4})(\d{2})(\d{2})\d*\.xml$", path.name)
+    return "-".join(match.groups()) if match else None
+
+
+def notice_text(raw_dir: Path) -> str:
+    """The NOTICE file for data/bulbapedia/: credit, license, changes and source pages."""
+    pages = read_export(raw_dir)
+    files = []
+    for path in sorted(raw_dir.glob("*.xml")):
+        date = export_date(path)
+        files.append(
+            f"- raw/{path.name}: the source pages, exported\n"
+            f"  unchanged through Bulbapedia's Special:Export page{f' on {date}' if date else ''}."
+        )
+    sources = []
+    for main_page in WALKTHROUGHS:
+        walkthrough = [p for p in pages if p.title == main_page or p.title.startswith(main_page + "/")]
+        if not walkthrough:
+            continue
+        parts = [p.part for p in walkthrough if p.part is not None]
+        lines = [f"- {main_page}" + (f", {part_range(parts)}" if parts else ""), f"  {page_url(main_page)}"]
+        main = [p for p in walkthrough if p.part is None]
+        if main:
+            lines.append(f"  Main page as exported: {BULBAPEDIA}/w/index.php?oldid={main[0].revision}")
+        sources.append("\n".join(lines))
+
+    return f"""\
+The files in this folder are adapted from Bulbapedia
+({BULBAPEDIA}) and are licensed under the
+Creative Commons Attribution-NonCommercial-ShareAlike 2.5 license
+(CC BY-NC-SA 2.5): {LICENSE_URL}
+
+They may not be used commercially. They are not covered by any license
+that applies to the code in this repository.
+
+Files:
+{chr(10).join(files)}
+- chunks.jsonl: the same text converted from wiki markup to plain text,
+  with the wild Pokémon, trainer and shop tables removed, battle teams,
+  item lists and other tables rewritten as lines of text, and split into
+  one piece per walkthrough section for search. The main pages are in the
+  raw export only; the chunks come from the parts.
+
+Source pages (the revision of each part is recorded in the raw export):
+{chr(10).join(sources)}
+
+This file is written by scripts/build_walkthrough_chunks.py.
+
+Pokémon and Pokémon character names are trademarks of Nintendo.
+"""
+
+
+# Writing the files --------------------------------------------------------------------
+
+def write_file(path: Path, text: str) -> None:
     """Write to a temporary file first, so a failed run leaves the old file alone."""
-    out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_suffix(out.suffix + ".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        for chunk in chunks:
-            f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
-    os.replace(tmp, out)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def chunks_jsonl(chunks: list[dict]) -> str:
+    return "".join(json.dumps(chunk, ensure_ascii=False) + "\n" for chunk in chunks)
 
 
 def main() -> int:
@@ -447,15 +527,20 @@ def main() -> int:
                         help=f"Special:Export XML files (default: {DEFAULT_RAW_DIR})")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT,
                         help=f"chunk file to write (default: {DEFAULT_OUT})")
+    parser.add_argument("--notice", type=Path, default=DEFAULT_NOTICE,
+                        help=f"notice file to write (default: {DEFAULT_NOTICE})")
     args = parser.parse_args()
     try:
         chunks, unhandled = build_chunks(args.raw_dir)
+        notice = notice_text(args.raw_dir)
     except BuildError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    write_chunks(chunks, args.out)
+    write_file(args.out, chunks_jsonl(chunks))
+    write_file(args.notice, notice)
 
     print(f"Wrote {len(chunks)} chunks to {args.out} ({args.out.stat().st_size / 1e3:.0f} KB)")
+    print(f"Wrote {args.notice}")
     for game in WALKTHROUGHS.values():
         sizes = [len(c["text"]) for c in chunks if c["game"] == game]
         if sizes:

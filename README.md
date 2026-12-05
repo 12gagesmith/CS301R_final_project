@@ -2,6 +2,12 @@
 
 A Pokémon guide agent for CS301R. See [SPEC.md](SPEC.md) for the design.
 
+The walkthrough text in `data/bulbapedia/` is adapted from
+[Bulbapedia](https://bulbapedia.bulbagarden.net) and licensed under
+[CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/), not
+under the terms of the code. See [data/bulbapedia/NOTICE](data/bulbapedia/NOTICE)
+for the source pages and what was changed.
+
 ## Setup
 
 Requires Python 3.13.
@@ -72,9 +78,10 @@ Split the export into chunks for search:
 .venv/bin/python scripts/build_walkthrough_chunks.py
 ```
 
-This writes `data/bulbapedia/chunks.jsonl` (committed), one chunk per
-walkthrough section, and lists any templates it had no rule for. Rerun it after
-changing the export or the script. "Walkthrough parsing and chunking" in
+This writes `data/bulbapedia/chunks.jsonl`, one chunk per walkthrough section,
+and `data/bulbapedia/NOTICE`, which credits Bulbapedia and lists the source
+pages. Both are committed. It also lists any templates it had no rule for.
+Rerun it after changing the export or the script. "Walkthrough parsing and chunking" in
 [SPEC.md](SPEC.md) has the rules.
 
 ## Chat

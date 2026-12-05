@@ -230,20 +230,17 @@ Optional:
 - A line noting that Pokémon and Pokémon character names are trademarks of Nintendo, as Bulbapedia's own page does.
 - A visible credit in the chat interface if the app is ever hosted publicly. Running it locally doesn't need one.
 
-Notice file template:
+**How the requirements are met (decided 2026-12-04):**
 
-```
-The files in this folder are adapted from Bulbapedia
-(https://bulbapedia.bulbagarden.net), licensed under CC BY-NC-SA 2.5
-(https://creativecommons.org/licenses/by-nc-sa/2.5/).
+- **Notice file:** `data/bulbapedia/NOTICE`, plain text, written by `scripts/build_walkthrough_chunks.py` along with the chunks, so it follows the export when games are added. A test fails if the committed copy doesn't match a fresh build. It contains:
+  - the credit to Bulbapedia, and the license name and link;
+  - that the text may not be used commercially, and isn't covered by the code's license;
+  - what each file is: the raw export, unchanged, with its export date (taken from the file name), and `chunks.jsonl`, with a summary of the changes;
+  - the source pages, grouped by walkthrough. Each group gives the main page's title, its link, the part range ("parts 1–17") and a link to the exact main-page revision exported. The parts' own revisions aren't listed; the raw export records them;
+  - the Nintendo trademark line, at the end.
 
-Source pages:
-- Walkthrough:Pokémon Red and Blue (https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Red_and_Blue), parts 1–17
-- Walkthrough:Pokémon Yellow (https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Yellow), parts 1–17
-
-Changes: converted from wiki markup to plain text and split into
-sections for search. These files remain under CC BY-NC-SA 2.5.
-```
+  Once embeddings are added, the description of the changes needs a line about them.
+- **README credit:** a short paragraph under the README's opening line credits Bulbapedia, names and links the license, says the text isn't under the code's terms, and links to `NOTICE`. The README has no author credit yet. When one is added, the Bulbapedia credit has to sit next to it and be at least as prominent.
 
 These requirements are a reading of the license and Bulbapedia's page, not legal advice. If the class has its own rules about third-party data, those apply as well.
 
@@ -269,7 +266,7 @@ The eventual goal is to cover every main-series game that has a Bulbapedia walkt
 - **Parsing.** Each generation's walkthroughs use different templates and tables. A real wikitext parser (for example, `mwparserfromhell` in Python) will hold up better than cleaning the markup with regular expressions.
 - **Game filter.** Misty appears in the Red/Blue, Yellow, Gold/Silver, FireRed/LeafGreen, and Let's Go walkthroughs, among others. With one game the filter barely matters. With many, it's what keeps answers from mixing games up.
 - **Keyword search.** Embeddings blur names and numbers: "Route 12" and "Route 21" look almost the same. With more text, combine keyword search with the embedding search. If the chunks are in SQLite, its built-in full-text search (FTS5) covers this.
-- **Notice file.** It has to list every source page (see [Licensing](#licensing)), so the processing script should generate it from the page list. More pages also means more to check for Wikipedia-derived (GFDL) content.
+- **Notice file.** It has to list every source page (see [Licensing](#licensing)). The build script already writes it from the export, so a new walkthrough shows up in it without extra work. More pages also means more to check for Wikipedia-derived (GFDL) content.
 - **Evaluation.** Some expected answers change. #15 (Nessa in Sword) becomes answerable once Sword/Shield is added. #12 (Pikachu in Scarlet) could get a partial answer from walkthrough text, even though `get_encounters` has no data for that game (see [Open decisions](#open-decisions)).
 
 **Build the first version this way:**
@@ -308,11 +305,10 @@ Sample questions:
 
 ## Open decisions
 
-Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), how to parse and chunk them (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
+Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), how to parse and chunk them (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)), the notice file and README credit (see [Licensing](#licensing)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
 
 Still open:
 
-- The notice file's details: whether a script generates it, how detailed its page list is, the README credit and the trademark line. Paused until the processing script exists (see [Licensing](#licensing)).
 - Embedding model, and where to store the embeddings. (The chat model is decided: `gpt-6-luna`; see [Chat loop](#chat-loop).)
 - Web chat UI framework. (The language is Python, and the first interface is a terminal chat; see [Chat loop](#chat-loop).)
 - Whether to include the LLM-as-judge stretch goal.
