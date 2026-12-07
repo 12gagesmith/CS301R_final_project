@@ -31,7 +31,7 @@ from pokeguide.chat import describe_tool_call
 TITLE = "Pokémon Guide"
 DESCRIPTION = (
     "Ask about Pokémon stats, types, matchups, evolutions and where to catch them, "
-    "or for strategy from the Red/Blue and Yellow walkthroughs."
+    "or for strategy from the Red/Blue, Yellow, Gold/Silver and Crystal walkthroughs."
 )
 EXAMPLES = [
     "What are Gengar's base stats?",  # get_pokemon

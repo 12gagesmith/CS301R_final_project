@@ -55,20 +55,29 @@ LICENSE_URL = "https://creativecommons.org/licenses/by-nc-sa/2.5/"
 
 # Each walkthrough's main page and the PokéAPI version group it covers. Its
 # parts are the pages named "<main page>/Part N". To add a game, export its
-# pages and add a line here.
+# pages, add a line here, and add its versions to GAME_VERSIONS.
 WALKTHROUGHS = {
     "Walkthrough:Pokémon Red and Blue": "red-blue",
     "Walkthrough:Pokémon Yellow": "yellow",
+    "Walkthrough:Pokémon Gold and Silver": "gold-silver",
+    "Walkthrough:Pokémon Crystal": "crystal",
+}
+
+# The versions each walkthrough covers, by the letters its item lists flag them with.
+GAME_VERSIONS = {"red-blue": "RB", "yellow": "Y", "gold-silver": "GS", "crystal": "C"}
+VERSION_NAMES = {"R": "Red", "B": "Blue", "Y": "Yellow", "G": "Gold", "S": "Silver", "C": "Crystal"}
+DAYS = {
+    "mo": "Monday", "tu": "Tuesday", "we": "Wednesday", "th": "Thursday",
+    "fr": "Friday", "sa": "Saturday", "su": "Sunday",
 }
 
 HEADING_SEPARATOR = " › "
-VERSION_NAMES = {"R": "Red", "B": "Blue", "Y": "Yellow"}
 
 # Templates that only affect how the page looks, or that belong to tables left
 # out on purpose (wild Pokémon, trainers, shops). They're dropped without being
 # reported.
 SKIP_TEMPLATES = {
-    "-", "bag", "infobox walkthrough", "itlistfoot", "itlisth", "msp/6", "party/end",
+    "-", "bag", "infobox walkthrough", "itlistfoot", "itlisth", "left clear", "msp/6", "party/end",
     "project walkthroughs notice", "sign", "walkthroughnotice", "walkthroughprevnext",
 }
 SKIP_PATTERN = re.compile(
@@ -157,9 +166,14 @@ def one_line(text: str) -> str:
 
 
 class Renderer:
-    """Turns parsed wikitext into plain text and counts templates it has no rule for."""
+    """Turns parsed wikitext into plain text and counts templates it has no rule for.
 
-    def __init__(self) -> None:
+    game is the game ID of the page being rendered; item lists need it to tell
+    which of the walkthrough's versions an item is in.
+    """
+
+    def __init__(self, game: str | None = None) -> None:
+        self.game = game
         self.unhandled: Counter[str] = Counter()
         self._table_depth = 0
 
@@ -271,11 +285,11 @@ class Renderer:
 
         # Words inside a sentence. The display text, where a template takes one,
         # is the second argument.
-        if name in ("p", "t", "m", "ka", "ga", "tc", "stat", "status", "i", "ci", "isl"):
+        if name in ("p", "t", "m", "ka", "ga", "tc", "stat", "status", "i", "ci", "isl", "jo", "cat", "wp"):
             return a(2) or a(1)
         if name == "type":
             return f"{a(1)}-type"
-        if name in ("obp", "pcolor", "rtn"):
+        if name in ("obp", "pcolor", "rtn", "to", "bag2", "uwr"):
             return a(1)
         if name in ("color", "color2", "dl", "key"):
             return a(3) or a(2)
@@ -293,8 +307,26 @@ class Renderer:
             return f"{a(1)}/{a(2)}"
         if name == "tt":
             return f"{a(1)} ({a(2)})" if a(2) else a(1)
-        if name == "sup/1":
+        if name in ("pkmn", "game"):
+            return f"Pokémon {a(1)}"
+        if name == "safari":
+            return "Safari Zone"
+        if name == "player":
+            return "player"
+        if name in ("pk", "mn"):  # the in-game PKMN glyphs: {{PK}}{{MN}} Trainer
+            return name.upper()
+        # Notes Bulbapedia shows as superscripts: the version, time of day or day
+        # of the week something applies to.
+        if name in ("sup/1", "sup/2"):
             return f" ({VERSION_NAMES.get(a(1), a(1))})"
+        if name == "sup/t":
+            return f" ({a(1)})"
+        if name == "dotw":
+            return f" ({DAYS.get(a(1)[:2].lower(), a(1))})"
+        if name == "msp/3":
+            # A menu sprite. An Unown sprite stands for its letter (201B is
+            # Unown B); any other sits beside the Pokémon's name, so it's dropped.
+            return (a(1)[3:] or "A") if a(1).startswith("201") else ""
         if name == "playerchoice":
             return f"if you chose {a(2)}"
         if name == "blueeevee":
@@ -307,7 +339,7 @@ class Renderer:
             # Its trainer list is left out; its party is the leader's team.
             return self.render(template.get("party").value) if template.has("party") else ""
         if name == "party":
-            return self.party(a)
+            return self.party(template, a)
         if name == "pokémon":
             return self.team_member(a)
 
@@ -323,36 +355,65 @@ class Renderer:
         return ""
 
     @staticmethod
-    def party(a) -> str:
-        """'Battle: Misty, Cerulean Gym (prize ₽2,079)' as its own line."""
+    def party(template: Template, a) -> str:
+        """'Battle: Leader Misty, Cerulean Gym (prize ₽2,079)' as its own line.
+
+        A name that links to someone else's page gets that name added:
+        {{color2|000|Petrel|Executive}} is 'Executive (Petrel)'.
+        """
+        who = a("name")
+        linked = linked_name(template.get("name").value) if template.has("name") else ""
+        if linked and linked not in who:
+            who += f" ({linked})"
+        if a("class") and not who.startswith(a("class")):
+            who = f"{a('class')} {who}"
         where = a("locationname") or a("location")
         notes = [note for note in (a("caption"), a("prize") and f"prize {a('prize')}") if note]
-        line = f"Battle: {a('name')}" + (f", {where}" if where else "")
+        line = f"Battle: {who}" + (f", {where}" if where else "")
         if notes:
             line += f" ({'; '.join(notes)})"
         return f"\n\n{line}\n"
 
     @staticmethod
     def team_member(a) -> str:
-        """'- Starmie Lv21 (Water/Psychic): Tackle, Water Gun, BubbleBeam'"""
+        """'- Snorlax Lv50 (Normal) holding Leftovers: Headbutt, Rest'"""
         types = "/".join(t for t in (a("type1"), a("type2")) if t)
         moves = ", ".join(m for m in (a(f"move{i}") for i in range(1, 5)) if m)
         line = f"- {a('pokemon')} Lv{a('level')}"
         if types:
             line += f" ({types})"
+        if a("shiny") == "yes":
+            line += ", Shiny"
+        if a("held") and a("held").lower() != "none":
+            line += f" holding {a('held')}"
         if moves:
             line += f": {moves}"
         return line + "\n"
 
-    @staticmethod
-    def item(a, item: str, place: str) -> str:
-        """'- Rare Candy: <where> (Red only)'. The R/B/Y flags say which versions have it."""
-        flags = {key: a(key) == "yes" for key in VERSION_NAMES if a(key)}
-        label = ""
-        if flags and not all(flags.values()):
-            versions = [VERSION_NAMES[key] for key, has in flags.items() if has]
-            label = f" ({' and '.join(versions)} only)" if versions else " (in no version)"
+    def item(self, a, item: str, place: str) -> str:
+        """'- Rainbow Wing: <where> (Gold only)'.
+
+        A version flag set to "yes" puts the item in that version, and a missing
+        one leaves it out. A row flagged for none of the walkthrough's versions
+        is a mistake in the source, so it gets no label.
+        """
+        versions = GAME_VERSIONS[self.game]
+        found = [VERSION_NAMES[v] for v in versions if a(v) == "yes"]
+        label = f" ({' and '.join(found)} only)" if found and len(found) < len(versions) else ""
         return f"- {item}: {place}{label}\n"
+
+
+def linked_name(code: Wikicode) -> str:
+    """The page a name links to, without a suffix such as ' (game)', or '' if it has no link."""
+    for node in code.nodes:
+        if isinstance(node, Template) and template_name(node) == "color2" and node.has(2):
+            target = str(node.get(2).value)
+        elif isinstance(node, Wikilink):
+            target = str(node.title)
+        else:
+            continue
+        return re.sub(r"\s*\([^)]*\)$", "", one_line(target))
+    return ""
 
 
 def tidy(text: str) -> str:
@@ -389,6 +450,7 @@ class Section:
 
 def page_chunks(page: Page, renderer: Renderer) -> list[dict]:
     """The chunks for one Part page, in page order."""
+    renderer.game = page.game
     code = mwparserfromhell.parse(page.text)
     sections = [Section(headings=[], pieces=[])]  # text before the first heading
     location = None

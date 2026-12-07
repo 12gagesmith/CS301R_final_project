@@ -136,12 +136,13 @@ def test_a_failed_build_leaves_the_old_store(store):
 # Keyword terms ------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("query, terms", [
-    ("where is the Silph Scope", ["silph", "scope"]),
-    ("How do I get through Rock Tunnel?", ["rock", "tunnel"]),
+    ("where is the Silph Scope", ["silph", "scope", "silphscope"]),
+    ("How do I get through Rock Tunnel?", ["rock", "tunnel", "rocktunnel"]),
     ("TM28", ["tm28"]),
-    ("Route 2, then Route 2 again", ["route", "2", "again"]),
-    ("Mr. Fuji's house", ["mr", "fuji", "house"]),
-    ("Poké Flute", ["poké", "flute"]),
+    ("Route 2, then Route 2 again", ["route", "2", "again", "route2", "2route", "2again"]),
+    ("Mr. Fuji's house", ["mr", "fuji", "house", "mrfuji", "fujihouse"]),
+    ("Poké Flute", ["poké", "flute", "pokéflute"]),
+    ("where do I get the Secret Potion", ["secret", "potion", "secretpotion"]),  # SecretPotion in Gen 2
     ("how do I do it?", []),
 ])
 def test_keyword_terms(query, terms):
@@ -260,10 +261,10 @@ def test_store_built_before_keyword_search(tmp_path, monkeypatch):
 def test_search_cases_point_at_real_sections():
     chunks = {c["id"]: c for c in map(json.loads, (ROOT / "data/bulbapedia/chunks.jsonl").read_text().splitlines())}
     cases = compare.load_cases()
-    assert len(cases) == 20
+    assert len(cases) == 28
     for case in cases:
-        assert set(case) == {"query", "game", "expected", "why"}
-        assert case["game"] in {"red-blue", "yellow"}
+        assert {"query", "game", "expected", "why"} <= set(case) <= {"query", "game", "expected", "why", "known_miss"}
+        assert case["game"] in {"red-blue", "yellow", "gold-silver", "crystal"}
         assert case["expected"]
         for section in case["expected"]:
             assert chunks[section]["game"] == case["game"], section
@@ -300,7 +301,10 @@ def real_cases():
 
 @needs_real_store
 def test_hybrid_finds_every_search_case(real_cases):
+    """Every case but the known misses. A known miss that starts being found fails
+    too, so its mark gets removed."""
     store, cases, vectors = real_cases
     ranks = compare.compare(store, cases, vectors)["hybrid"]
-    missed = [case["query"] + f" ({case['game']})" for case, rank in zip(cases, ranks) if rank is None]
-    assert not missed
+    label = lambda case: case["query"] + f" ({case['game']})"
+    missed = [label(case) for case, rank in zip(cases, ranks) if rank is None]
+    assert missed == [label(case) for case in cases if "known_miss" in case]

@@ -66,11 +66,11 @@ mode), and `TOOL_FUNCTIONS` maps each tool name to its function. See
 
 ## Walkthrough text
 
-`search_guide` searches Bulbapedia's Red/Blue and Yellow walkthroughs
-(CC BY-NC-SA 2.5). Bulbapedia blocks scripted downloads, so the 36 pages were
-exported once by hand through Special:Export and committed in
-`data/bulbapedia/raw/`. "Walkthrough collection" in [SPEC.md](SPEC.md) lists
-the pages and the export settings.
+`search_guide` searches Bulbapedia's Red/Blue, Yellow, Gold/Silver and Crystal
+walkthroughs (CC BY-NC-SA 2.5). Bulbapedia blocks scripted downloads, so the 96
+pages were exported by hand through Special:Export, one file for Gen 1 and one
+for Gen 2, and committed in `data/bulbapedia/raw/`. "Walkthrough collection" and
+"Gen 2 walkthroughs" in [SPEC.md](SPEC.md) list the pages and the export settings.
 
 Split the export into chunks for search:
 
@@ -91,7 +91,7 @@ Then embed the chunks for search. This needs the OpenAI API key from `.env`
 .venv/bin/python scripts/build_walkthrough_embeddings.py
 ```
 
-This writes `data/bulbapedia/walkthroughs.sqlite` (about 3 MB, gitignored): each
+This writes `data/bulbapedia/walkthroughs.sqlite` (about 8 MB, gitignored): each
 chunk with its `text-embedding-3-small` embedding, plus an FTS5 keyword index of
 the same text. Rerun it after rebuilding the chunks. Until it's built,
 `search_guide` returns a `no_guide_data` error and the other tools work as usual.
@@ -104,13 +104,30 @@ and the search are in [pokeguide/guide.py](pokeguide/guide.py). See
 "`search_guide` design", "Walkthrough embeddings" and "Keyword search" in
 [SPEC.md](SPEC.md).
 
-Compare embeddings-only and hybrid search on the 20 hand-written cases in
+Compare embeddings-only and hybrid search on the 28 hand-written cases in
 [scripts/search_cases.json](scripts/search_cases.json). It prints where each
-case's right section ranks with each method:
+case's right section ranks with each method. A case marked `known_miss` is one
+hybrid search is known not to find, with the reason:
 
 ```bash
 .venv/bin/python scripts/compare_search.py
 ```
+
+### Adding a game
+
+1. On Bulbapedia's Special:Export page, export the walkthrough's main page and
+   every `/Part N` page, with "Include only the current revision" and "Save as
+   file" ticked and "Include templates" off. Save the file in
+   `data/bulbapedia/raw/` next to the others.
+2. Add the main page and its PokéAPI game ID to `WALKTHROUGHS` in
+   [scripts/build_walkthrough_chunks.py](scripts/build_walkthrough_chunks.py),
+   and its version letters (the flags its item lists use) to `GAME_VERSIONS`.
+3. Run the chunk build. Give each template it lists as having no rule a rule
+   in `Renderer.template`, or add it to `SKIP_TEMPLATES` if it carries no text.
+   Rerun until the list is empty.
+4. Rebuild the embeddings, then add search cases for the new game.
+
+`search_guide` picks up the new game from the store, with no other code change.
 
 ## Chat
 

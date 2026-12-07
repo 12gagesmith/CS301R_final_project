@@ -113,12 +113,19 @@ def page_url(title: str) -> str:
 
 def keyword_terms(query: str) -> list[str]:
     """The query's words for keyword search: lowercased, without common words,
-    single letters or repeats. Single digits stay ("Route 2")."""
+    single letters or repeats. Single digits stay ("Route 2").
+
+    Each pair of neighboring words is also searched joined, because Gen 2 squashes
+    item names to fit the screen: "Secret Potion" also searches "secretpotion".
+    """
+    words = [
+        word for word in WORD.findall(query.lower())
+        if word not in STOPWORDS and (len(word) > 1 or word.isdigit())
+    ]
     terms: list[str] = []
-    for word in WORD.findall(query.lower()):
-        if word in STOPWORDS or (len(word) == 1 and not word.isdigit()) or word in terms:
-            continue
-        terms.append(word)
+    for term in words + [first + second for first, second in zip(words, words[1:])]:
+        if term not in terms:
+            terms.append(term)
     return terms
 
 
