@@ -617,7 +617,10 @@ def get_encounters(pokemon: str, game: str) -> dict:
 
 @_tool
 def search_guide(query: str, game: str) -> dict:
-    """The walkthrough sections for one game most similar to the query, best first."""
+    """The walkthrough sections for one game that best match the query, best first.
+
+    Embedding and keyword rankings are merged; see pokeguide/guide.py.
+    """
     if not query or not query.strip():
         raise ToolError("invalid_argument", "A query is required: the people, places or items to look for.")
     if not game:
@@ -633,13 +636,19 @@ def search_guide(query: str, game: str) -> dict:
             f"There is no walkthrough for {g.display_name} yet.",
             games_with_walkthroughs=[db.group_display[i] for i in covered],
         )
-    results = store.search(guide.embed_query(query, store.model), g.group_name)
+    results = store.search(query, guide.embed_query(query, store.model), g.group_name)
     return {
         "game": db.group_display[g.group_id],
         "query": query,
         "results": [
-            {"id": chunk.id, "score": round(score, 3), "url": chunk.url, "text": chunk.text}
-            for score, chunk in results
+            {
+                "id": r.chunk.id,
+                "score": round(r.score, 3),
+                "keywords_matched": r.keywords_matched,
+                "url": r.chunk.url,
+                "text": r.chunk.text,
+            }
+            for r in results
         ],
     }
 
@@ -797,8 +806,10 @@ TOOL_SCHEMAS = [
         "search_guide",
         "Search Bulbapedia's walkthrough for one game: how to beat gym leaders, the rival and "
         "other important battles (their teams, levels and moves), how to get through caves "
-        "and buildings, puzzles, story steps and where items are. Returns the 5 most similar "
-        "walkthrough sections, best first, each with a similarity score, its Bulbapedia page "
+        "and buildings, puzzles, story steps and where items are. Combines meaning-based and "
+        "keyword search and returns the 5 best walkthrough sections, best first. Each has a "
+        "similarity score, the query words found in it (keywords_matched; a section can rank "
+        "high on an exact name such as 'TM28' even with a low similarity), its Bulbapedia page "
         "link and its text. Returns an error for games with no walkthrough, listing the games "
         "that have one. If the user has not said which game, ask before calling.",
         {

@@ -1,6 +1,6 @@
 # Pokémon Guide Agent — Spec
 
-**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). The walkthrough pages are exported to `data/bulbapedia/raw/` (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)) and split into chunks in `data/bulbapedia/chunks.jsonl` (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)). `search_guide` searches embeddings of those chunks (see [search_guide design](#search_guide-design-decided-2026-12-04)). Not built yet: keyword search for `search_guide` and the web UI.
+**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). The walkthrough pages are exported to `data/bulbapedia/raw/` (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)) and split into chunks in `data/bulbapedia/chunks.jsonl` (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)). `search_guide` searches embeddings of those chunks (see [search_guide design](#search_guide-design-decided-2026-12-04)). It combines that with keyword search (see [Keyword search](#keyword-search-decided-2026-12-06)). Not built yet: the web UI.
 **Context:** CS301R (agent engineering) final project. The rubric asks the project to focus on at least one of four concepts: structured output, tool calling, LLM-as-judge, or embeddings.
 
 ## Summary
@@ -78,7 +78,7 @@ Built 2026-12-04: `search_guide` in `pokeguide/tools.py`, with the system prompt
   - `no_walkthrough`: a real game with no walkthrough, such as Sword (#15). It lists `games_with_walkthroughs`, taken from the store, so the list grows as games are added.
   - `unknown_game`: a misspelled or made-up game, with `did_you_mean`.
   - `no_guide_data`: `walkthroughs.sqlite` hasn't been built. The message names `scripts/build_walkthrough_embeddings.py`. The chat still starts, and the lookup tools still work.
-- **Output:** the game's display name, the query, and the top 5 results. Each result has the chunk ID, the score (3 decimal places), the URL of its Bulbapedia Part page, and the chunk text, which starts with its heading line. The query is embedded with the model named in the store.
+- **Output:** the game's display name, the query, and the top 5 results. Each result has the chunk ID, the score (3 decimal places), the URL of its Bulbapedia Part page, and the chunk text, which starts with its heading line. The query is embedded with the model named in the store. Keyword search adds `keywords_matched` to each result (see [Keyword search](#keyword-search-decided-2026-12-06)).
 - **System prompt:** the line saying there's no walkthrough information is replaced.
   - Strategy and walkthrough questions use `search_guide`.
   - Answers come only from tool results. If the results don't cover the question, the model may search again with another phrase, and otherwise says the walkthrough doesn't cover it.
@@ -87,6 +87,7 @@ Built 2026-12-04: `search_guide` in `pokeguide/tools.py`, with the system prompt
 - **Tests:** most use a small store with fake vectors, so pytest stays offline and free: game handling, errors, ranking and result fields. One test checks #10 and #11 against the real store (the Cerulean Gym and Rock Tunnel chunks in the top 5, plus Yellow's Cerulean Gym) and is skipped when the store or the API key is missing.
 - **Sample questions #10 and #11** (decided 2026-12-04) don't name a game, so each gets a second turn, "Red", like #13. They test the ask-first rule and then the search. Searching every game when none is named was considered and set aside: Misty and Rock Tunnel are in both walkthroughs, and later in several more games, with different details (Misty's Starmie knows Harden only in Yellow).
 - **First run (2026-12-04):** #10, #11 and #15 behave as expected. #10 and #11 ask for the game, then call `search_guide` once and answer from the Cerulean Gym and Rock Tunnel sections with a source line. #15 gets `no_walkthrough` and says only Red/Blue and Yellow are covered. The top result for "How do I beat Misty?" scores 0.537, against 0.52 for the next (Saffron Gym), so the scores sit close together.
+- **Rerun with keyword search (2026-12-06):** #11 and #15 behave as before. In #10 the model skipped asking for the game and searched Red/Blue straight away. Asking "How do I beat Misty?" 6 more times gave 1 skip with the new tool description and 1 with the old one, so keyword search didn't cause it: the ask-first rule holds most of the time, not every time.
 
 ## Chat loop
 
@@ -234,15 +235,54 @@ Built 2026-12-04: `scripts/build_walkthrough_chunks.py` reads the export in `dat
 
 ### Walkthrough embeddings (decided 2026-12-04)
 
-Built 2026-12-04: `scripts/build_walkthrough_embeddings.py` writes the store (2.3 MB, about 5 seconds), and `pokeguide/guide.py` reads and searches it.
+Built 2026-12-04: `scripts/build_walkthrough_embeddings.py` writes the store (2.3 MB, about 5 seconds; 2.7 MB with the keyword index added on 2026-12-06), and `pokeguide/guide.py` reads and searches it.
 
 - **Model:** OpenAI `text-embedding-3-small` (1,536 dimensions), for both the chunks and each query. It uses the same API key as the chat. The 276 chunks come to about 207K characters (roughly 52K tokens), so embedding all of them costs well under a cent. Each chunk is embedded whole, heading line included.
 - **Store:** `data/bulbapedia/walkthroughs.sqlite`, one row per chunk with its ID, game, page, revision, headings, text and vector (float32s in a BLOB), plus the model name. It holds the chunk text, so it lives in `data/bulbapedia/` (see [Licensing](#licensing)). Filtering by game is a `WHERE` clause, and FTS5 keyword search can go in the same file.
 - **Built locally, not committed:** the store is gitignored, like `pokeapi.sqlite`. `scripts/build_walkthrough_embeddings.py` reads `chunks.jsonl`, embeds every chunk and rebuilds the file from scratch. It's separate from the chunk build, so the chunks, the NOTICE and their tests never need an API key. `chunks.jsonl` stays the reviewable record of the text.
 - **Search:** embed the query, compare it with the game's chunk vectors in plain Python (no NumPy; measured at about 6 ms for one game's ~140 chunks), and return the top 5, each with its score. Vectors are normalized to length 1 when stored, so cosine similarity is a dot product. A search takes about 0.4–0.7 seconds, almost all of it the API call that embeds the query. There's no score cutoff: these scores don't map to a fixed "relevant" line, so the model judges relevance.
-- **Keyword search:** the first version uses embeddings only. Right after it works, and before more games are added, FTS5 keyword search goes into the same file and its ranking is merged with the embedding ranking. The sample questions are compared before and after. How to merge the rankings and how to turn a question into search terms are decided then. A case to check it against: "where is the Silph Scope" in Red returns Silph Co. first and misses the Rocket Hideout section, where the Silph Scope actually is, even though that section names it.
+- **Keyword search:** the first version uses embeddings only. Right after it works, and before more games are added, FTS5 keyword search goes into the same file and its ranking is merged with the embedding ranking. The sample questions are compared before and after. How to merge the rankings and how to turn a question into search terms are in [Keyword search](#keyword-search-decided-2026-12-06). A case to check it against: "where is the Silph Scope" in Red returns Silph Co. first and misses the Rocket Hideout section, where the Silph Scope actually is, even though that section names it.
 
 Its inputs, output and prompt rules are in [search_guide design](#search_guide-design-decided-2026-12-04).
+
+### Keyword search (decided 2026-12-06)
+
+Built 2026-12-06, before more games, as planned in [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04).
+
+- **Index:** an FTS5 table in `walkthroughs.sqlite`, built by `scripts/build_walkthrough_embeddings.py` along with the vectors. It uses Porter stemming ("trainers" matches "trainer") and ignores accents ("Poke Flute" matches "Poké Flute"). The heading line is its own column, and BM25 weights its words 3× the body's.
+- **Query:** the same `query` input, with no new field. It's split into words, a short list of common words (how, do, the, where, ...) is dropped, and a chunk matches if it has any of the rest: "where is the Silph Scope" becomes `silph OR scope`. BM25 ranks rare words higher.
+- **Merging:** reciprocal rank fusion. Take the top 20 from each search. A chunk scores 1/(60 + its rank) in each list it's in, and the sums pick the top 5. Only ranks are used, so BM25 and cosine scores never have to share a scale.
+- **Output:** results in merged order. Each keeps its similarity `score` and adds `keywords_matched`, the query words found in its text, so the model can see why a section with low similarity is there (TM28 matches "Justice, Served" by keyword alone).
+- **Prototype (2026-12-06):** a throwaway script with these settings, run on the real chunks and store. Where the right section ranked in the top 5:
+
+  | Query | Right section | Embeddings | Hybrid |
+  |---|---|---|---|
+  | where is the Silph Scope (Red) | Rocket Hideout | missing | 3rd |
+  | where do I get the Lift Key (Red) | Rocket Hideout | 5th | 1st |
+  | TM28 (Red) | Justice, Served | missing | 1st |
+  | HM03 Surf (Yellow) | Safari Zone | missing | 3rd |
+  | where is the Gold Teeth (Yellow) | Safari Zone Warden's house | 1st | 1st |
+  | How do I beat Misty? (Red) | Cerulean Gym | 1st | 1st |
+  | How do I get through Rock Tunnel? (Red) | Rock Tunnel | 1st | 1st |
+
+  With plain matching and equal weights, Rock Tunnel dropped to 2nd, behind "Route 10 (North)". Stemming or the heading weight alone each put it back first.
+- **Measuring it:** `scripts/search_cases.json` holds 20 hand-written search cases, each a query, a game, and the section IDs that count as a hit.
+  - About half name items, numbers or places (Lift Key, TM28, HM03, Silph Scope, Gold Teeth), and half are plain questions (Misty, Rock Tunnel), across both games.
+  - Every expected ID is checked against the chunk text, and the user reviews the file.
+  - A script prints each case's rank with embeddings only and with hybrid, and the hits in the top 5 for each.
+  - A pytest test checks that hybrid finds every case. Like the other real-store tests, it's skipped without the store or the API key.
+  - Embeddings-only search stays in the code as an internal option the model can't pick.
+  - Only retrieval is measured, not the chat's final answers (decided 2026-12-06). A spot check that day asked the embeddings-only chat four item questions (Silph Scope, TM28 and the Lift Key in Red, HM03 in Yellow). All four answers were correct, because the model searches again with names it already knows. Two needed that second search, and the Silph Scope answer came from the model's memory with the wrong source page (Part 10 instead of Part 9), since no result covered it.
+- **Details settled while building (2026-12-06):**
+  - The heading column holds the chunk's own headings ("Cerulean City › Cerulean Gym"), without the game title and part. Every chunk of a game shares those, so "Red" in a query would otherwise match all of Red/Blue's chunks.
+  - The common-word list is `STOPWORDS` in `pokeguide/guide.py`. Single letters are dropped too ("Fuji's" gives "fuji"), but single digits stay ("Route 2").
+  - When two chunks have the same merged score, the one with the higher similarity goes first.
+  - A store built before keyword search returns `no_guide_data`, asking for the build script to be run again.
+  - A search takes about 8 ms once the query is embedded, the same as embeddings alone; the query's API call is still most of the time.
+- **Results (2026-12-06):** `scripts/compare_search.py` on the 20 cases. Hits in the top 5: embeddings alone 15 of 20, hybrid 20 of 20.
+  - Hybrid found five sections embeddings missed: the Silph Scope (3rd), TM28 (1st), HM03 (3rd) and the Gold Teeth (5th), as in the prototype, and the Card Key in Yellow (3rd).
+  - It moved the Lift Key from 5th to 1st and "How do I beat Brock with Pikachu?" from 2nd to 1st. No case ranked lower.
+  - The Gold Teeth case counts only the Safari Zone section, where the teeth are. The prototype table above counted the Warden's house, which only says he lost them.
 
 ## Licensing
 
@@ -298,7 +338,7 @@ The eventual goal is to cover every main-series game that has a Bulbapedia walkt
 - **Collection.** Saving hundreds of pages by hand isn't practical. MediaWiki's Special:Export page takes a list of page titles in the browser and returns one XML file. It works on Bulbapedia (checked 2026-12-04), and the first two walkthroughs are collected with it, so adding a game means exporting its page titles the same way.
 - **Parsing.** Each generation's walkthroughs use different templates and tables. A real wikitext parser (for example, `mwparserfromhell` in Python) will hold up better than cleaning the markup with regular expressions.
 - **Game filter.** Misty appears in the Red/Blue, Yellow, Gold/Silver, FireRed/LeafGreen, and Let's Go walkthroughs, among others. With one game the filter barely matters. With many, it's what keeps answers from mixing games up.
-- **Keyword search.** Embeddings blur names and numbers: "Route 12" and "Route 21" look almost the same. With more text, combine keyword search with the embedding search. If the chunks are in SQLite, its built-in full-text search (FTS5) covers this. Decided: it's added right after the embeddings-only search works, before the next games (see [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04)).
+- **Keyword search.** Embeddings blur names and numbers: "Route 12" and "Route 21" look almost the same. With more text, combine keyword search with the embedding search. If the chunks are in SQLite, its built-in full-text search (FTS5) covers this. Decided: it's added right after the embeddings-only search works, before the next games (see [Keyword search](#keyword-search-decided-2026-12-06)).
 - **Notice file.** It has to list every source page (see [Licensing](#licensing)). The build script already writes it from the export, so a new walkthrough shows up in it without extra work. More pages also means more to check for Wikipedia-derived (GFDL) content.
 - **Evaluation.** Some expected answers change. #15 (Nessa in Sword) becomes answerable once Sword/Shield is added. #12 (Pikachu in Scarlet) could get a partial answer from walkthrough text, even though `get_encounters` has no data for that game (see [Open decisions](#open-decisions)).
 
@@ -338,12 +378,11 @@ Sample questions:
 
 ## Open decisions
 
-Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), how to parse and chunk them (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)), the notice file and README credit (see [Licensing](#licensing)), the embedding model, store and number of results (see [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04)), `search_guide`'s inputs, output and prompt rules (see [search_guide design](#search_guide-design-decided-2026-12-04)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
+Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), how to parse and chunk them (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)), the notice file and README credit (see [Licensing](#licensing)), the embedding model, store and number of results (see [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04)), `search_guide`'s inputs, output and prompt rules (see [search_guide design](#search_guide-design-decided-2026-12-04)), keyword search and how it's measured (see [Keyword search](#keyword-search-decided-2026-12-06)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
 
 Still open:
 
-- How keyword search is merged with the embedding search, decided when it's added (see [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04)). (The chat model is decided: `gpt-6-luna`; see [Chat loop](#chat-loop).)
-- Web chat UI framework. (The language is Python, and the first interface is a terminal chat; see [Chat loop](#chat-loop).)
+- Web chat UI framework. (The language is Python, and the first interface is a terminal chat; see [Chat loop](#chat-loop). The chat model is decided: `gpt-6-luna`.)
 - Whether to include the LLM-as-judge stretch goal.
 
 For later, once more games are added (see [Adding more games](#adding-more-games)):

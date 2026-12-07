@@ -91,16 +91,26 @@ Then embed the chunks for search. This needs the OpenAI API key from `.env`
 .venv/bin/python scripts/build_walkthrough_embeddings.py
 ```
 
-This writes `data/bulbapedia/walkthroughs.sqlite` (about 2 MB, gitignored): each
-chunk with its `text-embedding-3-small` embedding. Rerun it after rebuilding the
-chunks. Until it's built, `search_guide` returns a `no_guide_data` error and the
-other tools work as usual.
+This writes `data/bulbapedia/walkthroughs.sqlite` (about 3 MB, gitignored): each
+chunk with its `text-embedding-3-small` embedding, plus an FTS5 keyword index of
+the same text. Rerun it after rebuilding the chunks. Until it's built,
+`search_guide` returns a `no_guide_data` error and the other tools work as usual.
 
-`search_guide(query, game)` in [pokeguide/tools.py](pokeguide/tools.py) embeds
-the query and returns the game's 5 most similar sections, each with its score,
-Bulbapedia link and text. The store and the search are in
-[pokeguide/guide.py](pokeguide/guide.py). See "`search_guide` design" and
-"Walkthrough embeddings" in [SPEC.md](SPEC.md).
+`search_guide(query, game)` in [pokeguide/tools.py](pokeguide/tools.py) ranks the
+game's sections two ways, by embedding similarity to the query and by keyword
+matches, and merges the rankings. It returns the top 5, each with its similarity
+score, the query words found in it, its Bulbapedia link and its text. The store
+and the search are in [pokeguide/guide.py](pokeguide/guide.py). See
+"`search_guide` design", "Walkthrough embeddings" and "Keyword search" in
+[SPEC.md](SPEC.md).
+
+Compare embeddings-only and hybrid search on the 20 hand-written cases in
+[scripts/search_cases.json](scripts/search_cases.json). It prints where each
+case's right section ranks with each method:
+
+```bash
+.venv/bin/python scripts/compare_search.py
+```
 
 ## Chat
 

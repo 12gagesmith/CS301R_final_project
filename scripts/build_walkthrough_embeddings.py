@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Build the walkthrough embedding store that search_guide searches.
+"""Build the walkthrough store that search_guide searches.
 
 Reads data/bulbapedia/chunks.jsonl (written by build_walkthrough_chunks.py),
 embeds every chunk with the OpenAI API, and writes
-data/bulbapedia/walkthroughs.sqlite. Needs OPENAI_API_KEY in .env. The whole
+data/bulbapedia/walkthroughs.sqlite: the chunks, their embeddings, and an
+FTS5 keyword index of the same text. Needs OPENAI_API_KEY in .env. The whole
 walkthrough text is about 52K tokens, so a build costs well under a cent.
 
 Usage:
@@ -35,6 +36,7 @@ from pokeguide.guide import (  # noqa: E402
     STORE_PATH,
     Embedder,
     embed_openai,
+    fill_keyword_index,
     pack,
 )
 
@@ -69,6 +71,7 @@ def build_store(chunks: list[dict], out: Path, embed: Embedder = embed_openai, m
                 for c, v in zip(chunks, vectors)
             ],
         )
+        fill_keyword_index(connection)
         connection.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [
             ("model", model),
             ("dimensions", str(len(vectors[0]))),
