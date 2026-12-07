@@ -50,10 +50,10 @@ def main() -> int:
     ranks = compare(store, cases, vectors)
 
     order = ("embeddings", "hybrid")
-    width = max(len(f"{c['query']} ({c['game']})") for c in cases)
+    labels = [f"{c['query']} ({c['game']})" + (" [known miss]" if "known_miss" in c else "") for c in cases]
+    width = max(map(len, labels))
     print(f"{'case':<{width}}  " + "  ".join(f"{m:>10}" for m in order))
-    for i, case in enumerate(cases):
-        label = f"{case['query']} ({case['game']})"
+    for i, label in enumerate(labels):
         cells = "  ".join(f"{ranks[m][i] or '-':>10}" for m in order)
         print(f"{label:<{width}}  {cells}")
     totals = "  ".join(f"{f'{sum(r is not None for r in ranks[m])}/{len(cases)}':>10}" for m in order)

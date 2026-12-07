@@ -18,5 +18,13 @@
   {"query": "How do I beat Brock with Pikachu?", "game": "yellow", "expected": ["yellow-p03-05"], "why": "Pewter Gym: strategy and Brock's team"},
   {"query": "What are the answers to the Cinnabar Gym quiz?", "game": "yellow", "expected": ["yellow-p13-04"], "why": "Cinnabar Gym: the quiz, with the correct answers in bold"},
   {"query": "How do I get through the Seafoam Islands?", "game": "yellow", "expected": ["yellow-p12-12"], "why": "Seafoam Islands: the boulder and current route"},
-  {"query": "How do I beat Sabrina?", "game": "yellow", "expected": ["yellow-p10-06"], "why": "Saffron Gym: strategy and Sabrina's team"}
+  {"query": "How do I beat Sabrina?", "game": "yellow", "expected": ["yellow-p10-06"], "why": "Saffron Gym: strategy and Sabrina's team"},
+  {"query": "where do I get the SquirtBottle", "game": "gold-silver", "expected": ["gold-silver-p06-12"], "why": "Goldenrod Flower Shop: one of the women gives it to you"},
+  {"query": "where do I get the Secret Potion", "game": "gold-silver", "expected": ["gold-silver-p10-02", "gold-silver-p10-01"], "why": "Cianwood City Pharmacy hands it over; the Cianwood City item list names the pharmacy. The game spells it SecretPotion"},
+  {"query": "How do I beat Whitney?", "game": "gold-silver", "expected": ["gold-silver-p06-11"], "why": "Goldenrod Gym: strategy and Whitney's team"},
+  {"query": "How do I catch the red Gyarados?", "game": "gold-silver", "expected": ["gold-silver-p11-07"], "why": "Lake of Rage, Peace Disturbed: the Shiny Gyarados battle and the Red Scale"},
+  {"query": "Clear Bell", "game": "crystal", "expected": ["crystal-p12-04"], "why": "Radio Tower: the Director gives it after Team Rocket is defeated"},
+  {"query": "HM03 Surf", "game": "crystal", "expected": ["crystal-p08-04", "crystal-p08-01"], "why": "Ecruteak Dance Theater: the Gentleman gives it after you beat the Kimono Girls; the Ecruteak City item list names it too", "known_miss": "Crystal's many \"Requires: HM03 (Surf)\" notes outrank the short section where you get it, with both methods and any phrasing tried"},
+  {"query": "How do I beat Clair?", "game": "crystal", "expected": ["crystal-p13-04"], "why": "Blackthorn Gym: strategy and Clair's team"},
+  {"query": "How do I get through the Ice Path?", "game": "crystal", "expected": ["crystal-p12-09"], "why": "Ice Path: the floor-by-floor route and the ice puzzle solutions"}
 ]

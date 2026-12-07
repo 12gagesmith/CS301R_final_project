@@ -9,6 +9,8 @@ that applies to the code in this repository.
 Files:
 - raw/Bulbapedia-20261204183210.xml: the source pages, exported
   unchanged through Bulbapedia's Special:Export page on 2026-12-04.
+- raw/Bulbapedia-20261207052855.xml: the source pages, exported
+  unchanged through Bulbapedia's Special:Export page on 2026-12-07.
 - chunks.jsonl: the same text converted from wiki markup to plain text,
   with the wild Pokémon, trainer and shop tables removed, battle teams,
   item lists and other tables rewritten as lines of text, and split into
@@ -25,6 +27,12 @@ Source pages (the revision of each part is recorded in the raw export):
 - Walkthrough:Pokémon Yellow, parts 1–17
   https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Yellow
   Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4245550
+- Walkthrough:Pokémon Gold and Silver, parts 1–29
+  https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Gold_and_Silver
+  Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4317620
+- Walkthrough:Pokémon Crystal, parts 1–29
+  https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Crystal
+  Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4315928
 
 This file is written by scripts/build_walkthrough_chunks.py.
 

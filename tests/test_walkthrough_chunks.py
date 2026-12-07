@@ -22,8 +22,8 @@ sys.modules[spec.name] = build  # dataclasses look the module up while it loads
 spec.loader.exec_module(build)
 
 
-def render(wikitext: str) -> tuple[str, build.Renderer]:
-    renderer = build.Renderer()
+def render(wikitext: str, game="red-blue") -> tuple[str, build.Renderer]:
+    renderer = build.Renderer(game)
     return build.tidy(renderer.render(mwparserfromhell.parse(wikitext))), renderer
 
 
@@ -45,6 +45,42 @@ def test_inline_templates_become_words():
         "its only move, Rock/Water, ₽500, Pewter City, aides"
     )
     assert not renderer.unhandled
+
+
+def test_gen_2_inline_templates_become_words():
+    text, renderer = render(
+        "{{jo|Mom}} and {{jo|Webster|the guard}} in {{to|Azalea}}; {{cat|baby Pokémon}}; "
+        "1st {{bag2|Sun Stone}}; the word {{uwr|ESCAPE}}; {{wp|Daylight saving time|Daylight Saving Time}}; "
+        "the {{player}}; the {{safari|Kanto}}; a former {{pkmn|Champion}}; {{game|Gold and Silver|s}}; "
+        "{{PK}}{{MN}} Trainer{{left clear}}",
+        game="gold-silver",
+    )
+    assert text == (
+        "Mom and the guard in Azalea; baby Pokémon; 1st Sun Stone; the word ESCAPE; Daylight Saving Time; "
+        "the player; the Safari Zone; a former Pokémon Champion; Pokémon Gold and Silver; PKMN Trainer"
+    )
+    assert not renderer.unhandled
+
+
+def test_superscript_notes_name_the_version_time_or_day():
+    text, _ = render(
+        "{{p|Growlithe}}{{sup/2|G}} / {{p|Vulpix}}{{sup/2|S}}; from the man on the roof{{sup/t|Night}}; "
+        "from Tuscany{{dotw|Tu}}, Sunny{{dotw|Sun}}",
+        game="gold-silver",
+    )
+    assert text == (
+        "Growlithe (Gold) / Vulpix (Silver); from the man on the roof (Night); "
+        "from Tuscany (Tuesday), Sunny (Sunday)"
+    )
+
+
+def test_unown_sprites_become_letters_and_other_sprites_are_dropped():
+    text, _ = render(
+        "{| class=\"roundy\"\n|-\n! Pokémon !! Unown Forms Unlocked\n|-\n"
+        "| {{MSP/3|140|Kabuto}} {{p|Kabuto}} || {{MSP/3|201|Unown}} {{MSP/3|201B|Unown}} {{MSP/3|201C|Unown}}\n|}",
+        game="gold-silver",
+    )
+    assert text == "Pokémon | Unown Forms Unlocked\nKabuto | A B C"
 
 
 def test_images_comments_and_layout_templates_are_dropped():
@@ -83,6 +119,35 @@ def test_gym_keeps_the_leaders_team_and_drops_its_trainers():
     assert text == "Battle: Misty, Cerulean Gym (prize ₽2,079)\n- Starmie Lv21 (Water/Psychic): BubbleBeam"
 
 
+def test_battle_adds_the_trainer_class_held_items_and_shininess():
+    text, _ = render(
+        "{{Party\n| class = Leader\n| name = {{color2|000000|Whitney}}\n| location = Goldenrod Gym\n}}\n"
+        "{{Pokémon\n| pokemon = Snorlax\n| type1 = Normal\n| level = 50\n| held = Leftovers\n"
+        "| gender = both\n| move1 = Rest\n}}\n"
+        "{{Pokémon\n| pokemon = Gyarados\n| type1 = Water\n| type2 = Flying\n| level = 30\n| shiny = yes\n"
+        "| move1 = Thrash\n}}\n{{Party/end}}",
+        game="gold-silver",
+    )
+    assert text == (
+        "Battle: Leader Whitney, Goldenrod Gym\n"
+        "- Snorlax Lv50 (Normal) holding Leftovers: Rest\n"
+        "- Gyarados Lv30 (Water/Flying), Shiny: Thrash"
+    )
+
+
+@pytest.mark.parametrize("party, line", [
+    # Shown as "Executive", linked to Petrel: the GSC executives are unnamed in the game.
+    ("| class = Rocket\n| name = {{color2|000|Petrel|Executive}}", "Battle: Rocket Executive (Petrel)"),
+    ("| name = {{color2|000|Silver (game)|???}}", "Battle: ??? (Silver)"),
+    ("| name = {{color2|000|Silver (game)|Silver}}", "Battle: Silver"),
+    # The class isn't repeated when the name already starts with it.
+    ("| class = Executive\n| name = {{color2|000|Proton|Executive}}", "Battle: Executive (Proton)"),
+])
+def test_battle_names_add_the_name_they_link_to(party, line):
+    text, _ = render(f"{{{{Party\n{party}\n}}}}\n{{{{Party/end}}}}", game="gold-silver")
+    assert text == line
+
+
 def test_items_table_lists_items_and_labels_one_version_items():
     text, _ = render(
         '{| class="expandable"\n|-\n! Items\n|-\n|\n{{Itlisth|cave}}\n'
@@ -99,6 +164,22 @@ def test_items_table_lists_items_and_labels_one_version_items():
         "- Nugget: On the bridge (Red only)\n"
         "- Dome Fossil or Helix Fossil: Main chamber"
     )
+
+
+@pytest.mark.parametrize("game, flags, label", [
+    ("gold-silver", "G=yes|S=yes", ""),
+    ("gold-silver", "G=yes", " (Gold only)"),  # a missing flag means the version doesn't have it
+    ("gold-silver", "S=yes", " (Silver only)"),
+    ("crystal", "C=yes", ""),
+    ("crystal", "G=yes|S=yes", ""),  # flagged for none of Crystal's versions: a mistake in the source
+])
+def test_item_labels_follow_the_walkthroughs_versions(game, flags, label):
+    text, _ = render(f"{{{{Itemlist|Rainbow Wing|Radio Tower|{flags}}}}}", game=game)
+    assert text == f"- Rainbow Wing: Radio Tower{label}"
+
+
+def test_every_walkthrough_has_its_versions():
+    assert set(build.GAME_VERSIONS) == set(build.WALKTHROUGHS.values())
 
 
 @pytest.mark.parametrize("rows", [
@@ -150,7 +231,7 @@ def test_a_chunk_is_a_level_3_section_with_its_subsections():
 
 def test_page_from_an_unknown_walkthrough_is_an_error():
     with pytest.raises(build.BuildError, match="WALKTHROUGHS"):
-        build.match_walkthrough("Walkthrough:Pokémon Gold and Silver/Part 1")
+        build.match_walkthrough("Walkthrough:Pokémon Ruby and Sapphire/Part 1")
 
 
 def test_main_pages_are_recognized():
@@ -211,16 +292,20 @@ def test_notice_credits_bulbapedia_and_lists_the_sources():
     assert "may not be used commercially" in notice
     assert "- Walkthrough:Pokémon Red and Blue, parts 1–17" in notice
     assert "- Walkthrough:Pokémon Yellow, parts 1–17" in notice
+    assert "- Walkthrough:Pokémon Gold and Silver, parts 1–29" in notice
+    assert "- Walkthrough:Pokémon Crystal, parts 1–29" in notice
     assert "Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4244618" in notice
     assert "Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4245550" in notice
+    assert "Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4317620" in notice
+    assert "Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4315928" in notice
     assert notice.rstrip().endswith("Pokémon and Pokémon character names are trademarks of Nintendo.")
 
 
-def test_chunks_cover_both_games_from_part_pages_only(chunks):
-    assert {c["game"] for c in chunks} == {"red-blue", "yellow"}
+def test_chunks_cover_every_game_from_part_pages_only(chunks):
+    assert {c["game"] for c in chunks} == {"red-blue", "yellow", "gold-silver", "crystal"}
     assert all("/Part " in c["page"] for c in chunks)
     assert len({c["id"] for c in chunks}) == len(chunks)
-    assert 250 <= len(chunks) <= 320
+    assert 750 <= len(chunks) <= 900
 
 
 def test_no_wiki_markup_is_left(chunks):
@@ -254,3 +339,17 @@ def test_rock_tunnel_has_a_chunk_in_both_games(chunks):  # question 11
 def test_cinnabar_quiz_marks_the_answers(chunks):
     (gym,) = find(chunks, "red-blue", "Cinnabar Gym")
     assert "1. Caterpie evolves into Butterfree? | **Yes** | No" in gym["text"]
+
+
+def test_whitney_chunk_has_her_team(chunks):
+    for game in ("gold-silver", "crystal"):
+        (gym,) = find(chunks, game, "Goldenrod Gym")
+        assert "Battle: Leader Whitney, Goldenrod Gym" in gym["text"]
+        assert "- Miltank Lv20 (Normal)" in gym["text"]
+
+
+def test_gold_and_silver_only_items_are_labeled(chunks):
+    (tower,) = [c for c in chunks if c["id"] == "gold-silver-p12-04"]
+    assert "- Rainbow Wing: 5F; from the Director, after defeating Team Rocket (Gold only)" in tower["text"]
+    assert "- Silver Wing: 5F; from the Director, after defeating Team Rocket (Silver only)" in tower["text"]
+    assert not any(c["game"] == "crystal" and " only)" in c["text"] for c in chunks)
