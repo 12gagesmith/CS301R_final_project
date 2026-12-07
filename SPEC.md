@@ -145,6 +145,83 @@ A terminal chat that answers Pokémon questions by letting the OpenAI model call
 - `pytest` passes, including the new loop tests, with no API key set.
 - The runner finishes all 16 questions and writes `transcripts.json` and `transcripts.md`. I check each answer against the [Evaluation](#evaluation) table and list which ones match.
 
+## Web UI
+
+_Status: draft, awaiting go-ahead · 2026-12-06_
+
+### Goal
+
+A very simple local web page for chatting with the guide, for testing and the class demo. It uses the same chat loop as the terminal chat and shows each tool call as it happens, so the tool calling is visible.
+
+### Must have
+
+- **Gradio page** in `pokeguide/web.py`, started with `python -m pokeguide.web`. It runs on localhost only, at Gradio's default port 7860, and opens a browser tab. It takes the terminal chat's `--model` and `--reasoning` flags, with the same `.env` fallbacks. If the API key is missing, it prints the terminal chat's one-line message and exits without starting the server.
+- **Layout:** Gradio's default theme. The page has:
+  - a "Pokémon Guide" title;
+  - one line saying what it can answer: stats, types, matchups, evolutions, where to catch Pokémon, and strategy from the Red/Blue and Yellow walkthroughs;
+  - the model and reasoning effort in use;
+  - the chat, a message box and a New chat button;
+  - a footer line crediting the walkthrough text to Bulbapedia under CC BY-NC-SA 2.5, with links to both.
+- **Tool calls:**
+  - Each call shows above the answer as a collapsed box. Its title matches the terminal line, such as `get_pokemon(name="Gengar")`, with null arguments left out.
+  - A box appears as soon as the model makes the call, with a spinner while the tool runs.
+  - Opening a box shows the tool's full result as indented JSON, exactly what the model got, error results included.
+- **Result hook:** `run_turn` in `agent.py` gets an optional `on_tool_result(name, arguments, result)` callback, called after each tool runs. The terminal chat and the runner don't pass it, so they behave as before.
+- **Answer:** appears all at once when the model finishes, with no word-by-word streaming. It uses the same system prompt as the terminal: plain text with "-" lists. The Bulbapedia source URL in walkthrough answers is a clickable link.
+- **Conversation:** each browser tab has its own chat in memory. It holds the full Responses API history, tool calls included, so follow-ups and the remembered game work as they do in the terminal. New chat clears it, including the remembered game. Refreshing the page or restarting the server also starts a new chat. Nothing is saved to disk.
+- **Example questions:** six buttons under the empty chat, one per tool. The walkthrough question names the game, so it searches without asking first.
+  - What are Gengar's base stats? (`get_pokemon`)
+  - What's the fastest Water type? (`filter_pokemon`)
+  - What's strong against Ghost? (`get_type_matchups`)
+  - How do I evolve Eevee into Espeon? (`get_evolution`)
+  - Where can I catch Pikachu in Red? (`get_encounters`)
+  - How do I beat Misty in Red? (`search_guide`)
+- **Errors:** an OpenAI error (network, rate limit, bad key) shows as the reply "Couldn't reach OpenAI (…). Try again." The failed question isn't added to the model's history, so you can ask it again. Tool errors and the round-limit message show the same way they do in the terminal.
+- **Dependency:** `gradio`, pinned to an exact version in `requirements.txt` like the others.
+- **Tests** run offline with the fake OpenAI client:
+  - in `tests/test_agent.py`, the new `on_tool_result` hook;
+  - in a new `tests/test_web.py`: tool calls and results becoming boxes, the answer message, history carried into the next question, New chat clearing it, and an OpenAI error leaving the history unchanged.
+- **Docs:** a "Web chat" section in the README, and this spec's status line and open decisions updated.
+
+### Not now
+
+- Hosting, share links and logins.
+- Streaming the answer word by word.
+- Retry or undo buttons, and timing or token counts.
+- Saving chats, or keeping them across a refresh.
+- Choosing the model or reasoning effort in the page.
+- A separate Markdown prompt for the page, and a Pokémon color theme.
+
+### Decisions
+
+All yours (2026-12-06) unless marked:
+
+- **Audience:** just you, locally.
+- **Framework:** Gradio.
+- **Tool calls:** collapsible boxes with the full JSON result, shown live through a new result hook in `agent.py`.
+- **Extras:** New chat and example questions only.
+- **Formatting:** the same plain-text system prompt as the terminal.
+- **Model:** fixed at launch.
+- **Look:** the plain Gradio default, with a Bulbapedia footer.
+- **Launch:** `python -m pokeguide.web`, which opens a browser tab.
+- **Errors:** shown as a chat message.
+- **Tests:** unit tests, and I try the page in a browser.
+- **Git:** a new `web-ui` branch. I pause for your review before committing, then open a PR.
+- **My defaults (easy to change):**
+  - the description line's wording;
+  - the tool-call box titles reusing `format_tool_call` from `chat.py`, without the arrow;
+  - the README section.
+
+### Done when
+
+- `python -m pokeguide.web` opens a tab showing the title, the model, six example buttons and the Bulbapedia footer.
+- Clicking "What are Gengar's base stats?" shows a `get_pokemon(name="Gengar")` box, then the correct stats (base total 500). Opening the box shows the JSON.
+- "Where can I catch Pikachu?" gets "which game?" back. After "Red", "What about Bulbasaur?" uses Red without asking again (#13).
+- "How do I beat Misty in Red?" shows a `search_guide` box, and the answer ends with a clickable Bulbapedia source link.
+- After New chat, "Where can I catch Bulbasaur?" asks for the game again.
+- Starting with `--model not-a-model` and asking a question shows the "Couldn't reach OpenAI" reply, and the page keeps working.
+- `pytest` passes with no API key set.
+
 ## Data sources
 
 - **PokéAPI** ([pokeapi.co](https://pokeapi.co)): free; covers stats, types, evolutions, moves, catch locations, and Pokédex flavor text for all 9 generations (1,025 Pokémon). Catch locations are the exception: they're missing for the newest games (see below).
