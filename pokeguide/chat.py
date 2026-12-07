@@ -20,14 +20,19 @@ from pokeguide.agent import (
 EXIT_WORDS = {"quit", "exit"}
 
 
-def format_tool_call(name: str, arguments: dict) -> str:
-    """One line per tool call, e.g. → get_pokemon(name="Gengar"). Nulls are left out."""
+def describe_tool_call(name: str, arguments: dict) -> str:
+    """A tool call as code, e.g. get_pokemon(name="Gengar"). Nulls are left out."""
     shown = ", ".join(
         f"{key}={json.dumps(value, ensure_ascii=False)}"
         for key, value in arguments.items()
         if value is not None
     )
-    return f"→ {name}({shown})"
+    return f"{name}({shown})"
+
+
+def format_tool_call(name: str, arguments: dict) -> str:
+    """One line per tool call, e.g. → get_pokemon(name="Gengar")."""
+    return f"→ {describe_tool_call(name, arguments)}"
 
 
 def print_tool_call(name: str, arguments: dict) -> None:

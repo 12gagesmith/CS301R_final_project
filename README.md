@@ -137,3 +137,22 @@ also holds every tool result. `--only 6 7` runs some of them.
 The loop is in [pokeguide/agent.py](pokeguide/agent.py) and the system prompt is
 in [pokeguide/system_prompt.md](pokeguide/system_prompt.md). See "Chat loop" in
 [SPEC.md](SPEC.md) for the design.
+
+## Web chat
+
+Chat in the browser instead. This starts a Gradio page on your machine only, at
+http://localhost:7860, and opens it in a new tab. It takes the same `--model`
+and `--reasoning` flags as the terminal chat. Press Ctrl-C to stop it.
+
+```bash
+.venv/bin/python -m pokeguide.web
+```
+
+Each tool the model calls shows above the answer as a box as soon as the model
+calls it. Open a box to see the JSON the tool returned. The example questions
+under the empty chat use one tool each. New chat, or the chat's own Clear
+button, starts over and forgets the game. Chats aren't saved, and refreshing the
+page also starts a new one.
+
+The page is in [pokeguide/web.py](pokeguide/web.py). See "Web UI" in
+[SPEC.md](SPEC.md) for the design.

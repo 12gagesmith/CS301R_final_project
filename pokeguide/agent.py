@@ -118,11 +118,13 @@ def run_turn(
     model: str = DEFAULT_MODEL,
     reasoning: str = DEFAULT_REASONING,
     on_tool_call: Callable[[str, dict], None] | None = None,
+    on_tool_result: Callable[[str, dict, dict], None] | None = None,
 ) -> Turn:
     """Answer the last user message in history, running tools as the model asks.
 
     history is not changed; add Turn.items to it afterwards. on_tool_call is
-    called with each tool's name and arguments before it runs.
+    called with each tool's name and arguments before it runs, and
+    on_tool_result with its name, arguments and result after it runs.
     """
     items: list = []
     usage: list = []
@@ -152,6 +154,8 @@ def run_turn(
                 if on_tool_call:
                     on_tool_call(call.name, arguments or {})
                 result = run_tool(call.name, arguments)
+                if on_tool_result:
+                    on_tool_result(call.name, arguments or {}, result)
             items.append({
                 "type": "function_call_output",
                 "call_id": call.call_id,
