@@ -25,7 +25,7 @@ from pokeguide.agent import (
     to_json,
     user_message,
 )
-from pokeguide.chat import format_tool_call
+from pokeguide.chat import describe_tool_call, format_tool_call
 
 
 # Fakes ---------------------------------------------------------------------------------
@@ -186,6 +186,31 @@ def test_on_tool_call_gets_name_and_arguments(stub_tools):
     assert seen == [("get_pokemon", {"name": "Gengar", "game": "red"})]
 
 
+def test_on_tool_result_follows_each_call_with_its_result(stub_tools):
+    seen = []
+    client = FakeClient(
+        response(
+            call("get_pokemon", "call_1", name="Gengar", game=None),
+            call("crashes", "call_2", name="Gengar"),
+        ),
+        response(text("ok")),
+    )
+    run_turn(
+        client,
+        ask("Gengar"),
+        on_tool_call=lambda name, args: seen.append(("call", name)),
+        on_tool_result=lambda name, args, result: seen.append(("result", name, args, result)),
+    )
+
+    assert seen == [
+        ("call", "get_pokemon"),
+        ("result", "get_pokemon", {"name": "Gengar", "game": None}, {"name": "Gengar", "types": ["Ghost", "Poison"]}),
+        ("call", "crashes"),
+        ("result", "crashes", {"name": "Gengar"}, outputs(client.requests[1])["call_2"]),
+    ]
+    assert seen[-1][3]["error"] == "tool_failed"
+
+
 def test_round_limit(stub_tools):
     client = FakeClient(response(call("get_pokemon", name="Gengar", game=None)), repeat_last=True)
     turn = run_turn(client, ask("loop forever"))
@@ -286,6 +311,7 @@ def test_tool_call_line():
         == '→ get_type_matchups(types=["ghost", "poison"], game="Red")'
     )
     assert format_tool_call("get_pokemon", {}) == "→ get_pokemon()"
+    assert describe_tool_call("get_pokemon", {"name": "Gengar", "game": None}) == 'get_pokemon(name="Gengar")'
 
 
 def test_sample_questions_file():

@@ -1,6 +1,6 @@
 # Pokémon Guide Agent — Spec
 
-**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). The walkthrough pages are exported to `data/bulbapedia/raw/` (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)) and split into chunks in `data/bulbapedia/chunks.jsonl` (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)). `search_guide` searches embeddings of those chunks (see [search_guide design](#search_guide-design-decided-2026-12-04)). It combines that with keyword search (see [Keyword search](#keyword-search-decided-2026-12-06)). Not built yet: the web UI.
+**Status:** In progress. Built: the PokéAPI download, the SQLite database, the five PokéAPI lookup tools in `pokeguide/`, and the OpenAI chat loop with a terminal chat and a sample-question runner (see [Chat loop](#chat-loop)). The walkthrough pages are exported to `data/bulbapedia/raw/` (see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)) and split into chunks in `data/bulbapedia/chunks.jsonl` (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)). `search_guide` searches embeddings of those chunks (see [search_guide design](#search_guide-design-decided-2026-12-04)). It combines that with keyword search (see [Keyword search](#keyword-search-decided-2026-12-06)). A Gradio web chat runs on the same chat loop (see [Web UI](#web-ui)).
 **Context:** CS301R (agent engineering) final project. The rubric asks the project to focus on at least one of four concepts: structured output, tool calling, LLM-as-judge, or embeddings.
 
 ## Summary
@@ -147,7 +147,7 @@ A terminal chat that answers Pokémon questions by letting the OpenAI model call
 
 ## Web UI
 
-_Status: draft, awaiting go-ahead · 2026-12-06_
+_Status: approved and built · 2026-12-06_
 
 ### Goal
 
@@ -169,13 +169,13 @@ A very simple local web page for chatting with the guide, for testing and the cl
 - **Result hook:** `run_turn` in `agent.py` gets an optional `on_tool_result(name, arguments, result)` callback, called after each tool runs. The terminal chat and the runner don't pass it, so they behave as before.
 - **Answer:** appears all at once when the model finishes, with no word-by-word streaming. It uses the same system prompt as the terminal: plain text with "-" lists. The Bulbapedia source URL in walkthrough answers is a clickable link.
 - **Conversation:** each browser tab has its own chat in memory. It holds the full Responses API history, tool calls included, so follow-ups and the remembered game work as they do in the terminal. New chat clears it, including the remembered game. Refreshing the page or restarting the server also starts a new chat. Nothing is saved to disk.
-- **Example questions:** six buttons under the empty chat, one per tool. The walkthrough question names the game, so it searches without asking first.
+- **Example questions:** six buttons in the empty chat, one per tool, in 2 rows of 3 under an "Example questions:" label, a little bigger than the buttons' text (added 2026-12-06). Gradio fits up to 4 to a row in a wide window, so a little CSS keeps it at 3. The walkthrough question names the game, so it searches without asking first.
   - What are Gengar's base stats? (`get_pokemon`)
   - What's the fastest Water type? (`filter_pokemon`)
   - What's strong against Ghost? (`get_type_matchups`)
   - How do I evolve Eevee into Espeon? (`get_evolution`)
   - Where can I catch Pikachu in Red? (`get_encounters`)
-  - How do I beat Misty in Red? (`search_guide`)
+  - How do I beat Misty in Blue? (`search_guide`)
 - **Errors:** an OpenAI error (network, rate limit, bad key) shows as the reply "Couldn't reach OpenAI (…). Try again." The failed question isn't added to the model's history, so you can ask it again. Tool errors and the round-limit message show the same way they do in the terminal.
 - **Dependency:** `gradio`, pinned to an exact version in `requirements.txt` like the others.
 - **Tests** run offline with the fake OpenAI client:
@@ -217,10 +217,17 @@ All yours (2026-12-06) unless marked:
 - `python -m pokeguide.web` opens a tab showing the title, the model, six example buttons and the Bulbapedia footer.
 - Clicking "What are Gengar's base stats?" shows a `get_pokemon(name="Gengar")` box, then the correct stats (base total 500). Opening the box shows the JSON.
 - "Where can I catch Pikachu?" gets "which game?" back. After "Red", "What about Bulbasaur?" uses Red without asking again (#13).
-- "How do I beat Misty in Red?" shows a `search_guide` box, and the answer ends with a clickable Bulbapedia source link.
+- "How do I beat Misty in Blue?" shows a `search_guide` box, and the answer ends with a clickable Bulbapedia source link.
 - After New chat, "Where can I catch Bulbasaur?" asks for the game again.
 - Starting with `--model not-a-model` and asking a question shows the "Couldn't reach OpenAI" reply, and the page keeps working.
 - `pytest` passes with no API key set.
+
+### Found while building (2026-12-06)
+
+- **Clear button.** Gradio's chat toolbar has its own Clear (trash) button, which only empties the page. It now resets the history too, the same as New chat, so the model doesn't keep the old chat and game.
+- **Run history.** Gradio 6 keeps every question and answer in the browser's storage by default and lists them on a "Runs" page. The page turns that off (`run_history=False`), since chats aren't saved. Gradio's usage analytics are off too (`analytics_enabled=False`).
+- **Links.** Gradio links bare URLs on its own and opens them in a new tab, so the Bulbapedia source line needed no change.
+- **One question at a time.** The message box is locked while an answer is being worked on. A second question sent meanwhile would start from a history without the first answer.
 
 ## Data sources
 
@@ -455,11 +462,10 @@ Sample questions:
 
 ## Open decisions
 
-Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), how to parse and chunk them (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)), the notice file and README credit (see [Licensing](#licensing)), the embedding model, store and number of results (see [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04)), `search_guide`'s inputs, output and prompt rules (see [search_guide design](#search_guide-design-decided-2026-12-04)), keyword search and how it's measured (see [Keyword search](#keyword-search-decided-2026-12-06)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
+Decided: the walkthrough games (Red/Blue and Yellow, each from its own walkthrough; see [Scope](#scope)), how to collect them (Special:Export by hand, committed to the repo; see [Walkthrough collection](#walkthrough-collection-decided-2026-12-04)), how to parse and chunk them (see [Walkthrough parsing and chunking](#walkthrough-parsing-and-chunking-decided-2026-12-04)), the notice file and README credit (see [Licensing](#licensing)), the embedding model, store and number of results (see [Walkthrough embeddings](#walkthrough-embeddings-decided-2026-12-04)), `search_guide`'s inputs, output and prompt rules (see [search_guide design](#search_guide-design-decided-2026-12-04)), keyword search and how it's measured (see [Keyword search](#keyword-search-decided-2026-12-06)), the sample questions (see [Evaluation](#evaluation)), the walkthrough source (Bulbapedia, with attribution), data access (downloaded ahead of time; see [Data sources](#data-sources)) and the lookup tools' inputs and outputs, including that `get_evolution` takes no game (see [Lookup tool design](#lookup-tool-design-decided-2026-12-02)), and the web chat (Gradio, local only; see [Web UI](#web-ui)). PokéAPI tags each evolution method with one game, usually the one where it first appeared, and has only one Espeon entry (160 happiness, tagged Gold/Silver). So a game input couldn't settle the 220-vs-160 question.
 
 Still open:
 
-- Web chat UI framework. (The language is Python, and the first interface is a terminal chat; see [Chat loop](#chat-loop). The chat model is decided: `gpt-6-luna`.)
 - Whether to include the LLM-as-judge stretch goal.
 
 For later, once more games are added (see [Adding more games](#adding-more-games)):
