@@ -1,0 +1,31 @@
+The files in this folder are adapted from Bulbapedia
+(https://bulbapedia.bulbagarden.net) and are licensed under the
+Creative Commons Attribution-NonCommercial-ShareAlike 2.5 license
+(CC BY-NC-SA 2.5): https://creativecommons.org/licenses/by-nc-sa/2.5/
+
+They may not be used commercially. They are not covered by any license
+that applies to the code in this repository.
+
+Files:
+- raw/Bulbapedia-20261204183210.xml: the source pages, exported
+  unchanged through Bulbapedia's Special:Export page on 2026-12-04.
+- chunks.jsonl: the same text converted from wiki markup to plain text,
+  with the wild Pokémon, trainer and shop tables removed, battle teams,
+  item lists and other tables rewritten as lines of text, and split into
+  one piece per walkthrough section for search. The main pages are in the
+  raw export only; the chunks come from the parts.
+- walkthroughs.sqlite (built locally by scripts/build_walkthrough_embeddings.py,
+  not in the repository): the chunks from chunks.jsonl with an embedding of
+  each and a keyword index.
+
+Source pages (the revision of each part is recorded in the raw export):
+- Walkthrough:Pokémon Red and Blue, parts 1–17
+  https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Red_and_Blue
+  Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4244618
+- Walkthrough:Pokémon Yellow, parts 1–17
+  https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_Yellow
+  Main page as exported: https://bulbapedia.bulbagarden.net/w/index.php?oldid=4245550
+
+This file is written by scripts/build_walkthrough_chunks.py.
+
+Pokémon and Pokémon character names are trademarks of Nintendo.

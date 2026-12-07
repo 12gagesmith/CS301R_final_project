@@ -1,4 +1,4 @@
-"""Pokémon guide agent: lookup tools over the local PokéAPI database."""
+"""Pokémon guide agent: lookup tools over the local PokéAPI database and a walkthrough search."""
 
 from pokeguide.tools import (
     TOOL_FUNCTIONS,
@@ -8,6 +8,7 @@ from pokeguide.tools import (
     get_evolution,
     get_pokemon,
     get_type_matchups,
+    search_guide,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "get_evolution",
     "get_pokemon",
     "get_type_matchups",
+    "search_guide",
 ]

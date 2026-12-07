@@ -2,6 +2,12 @@
 
 A Pokémon guide agent for CS301R. See [SPEC.md](SPEC.md) for the design.
 
+The walkthrough text in `data/bulbapedia/` is adapted from
+[Bulbapedia](https://bulbapedia.bulbagarden.net) and licensed under
+[CC BY-NC-SA 2.5](https://creativecommons.org/licenses/by-nc-sa/2.5/), not
+under the terms of the code. See [data/bulbapedia/NOTICE](data/bulbapedia/NOTICE)
+for the source pages and what was changed.
+
 ## Setup
 
 Requires Python 3.13.
@@ -46,7 +52,7 @@ sample questions:
 ## Lookup tools
 
 [pokeguide/tools.py](pokeguide/tools.py) has the five PokéAPI lookup tools the
-chat model calls: `get_pokemon`, `filter_pokemon`, `get_type_matchups`,
+chat model calls, plus `search_guide` (see [Walkthrough text](#walkthrough-text)): `get_pokemon`, `filter_pokemon`, `get_type_matchups`,
 `get_evolution` and `get_encounters`. They read the database built above and
 return JSON-ready dicts. A failed lookup, such as an unknown Pokémon or a game
 with no encounter data, returns `{"error": ..., "message": ...}` instead of
@@ -56,6 +62,54 @@ mode), and `TOOL_FUNCTIONS` maps each tool name to its function. See
 
 ```bash
 .venv/bin/python -c "from pokeguide import get_encounters; print(get_encounters('Pikachu', 'red'))"
+```
+
+## Walkthrough text
+
+`search_guide` searches Bulbapedia's Red/Blue and Yellow walkthroughs
+(CC BY-NC-SA 2.5). Bulbapedia blocks scripted downloads, so the 36 pages were
+exported once by hand through Special:Export and committed in
+`data/bulbapedia/raw/`. "Walkthrough collection" in [SPEC.md](SPEC.md) lists
+the pages and the export settings.
+
+Split the export into chunks for search:
+
+```bash
+.venv/bin/python scripts/build_walkthrough_chunks.py
+```
+
+This writes `data/bulbapedia/chunks.jsonl`, one chunk per walkthrough section,
+and `data/bulbapedia/NOTICE`, which credits Bulbapedia and lists the source
+pages. Both are committed. It also lists any templates it had no rule for.
+Rerun it after changing the export or the script. "Walkthrough parsing and chunking" in
+[SPEC.md](SPEC.md) has the rules.
+
+Then embed the chunks for search. This needs the OpenAI API key from `.env`
+(see [Chat](#chat)) and costs well under a cent:
+
+```bash
+.venv/bin/python scripts/build_walkthrough_embeddings.py
+```
+
+This writes `data/bulbapedia/walkthroughs.sqlite` (about 3 MB, gitignored): each
+chunk with its `text-embedding-3-small` embedding, plus an FTS5 keyword index of
+the same text. Rerun it after rebuilding the chunks. Until it's built,
+`search_guide` returns a `no_guide_data` error and the other tools work as usual.
+
+`search_guide(query, game)` in [pokeguide/tools.py](pokeguide/tools.py) ranks the
+game's sections two ways, by embedding similarity to the query and by keyword
+matches, and merges the rankings. It returns the top 5, each with its similarity
+score, the query words found in it, its Bulbapedia link and its text. The store
+and the search are in [pokeguide/guide.py](pokeguide/guide.py). See
+"`search_guide` design", "Walkthrough embeddings" and "Keyword search" in
+[SPEC.md](SPEC.md).
+
+Compare embeddings-only and hybrid search on the 20 hand-written cases in
+[scripts/search_cases.json](scripts/search_cases.json). It prints where each
+case's right section ranks with each method:
+
+```bash
+.venv/bin/python scripts/compare_search.py
 ```
 
 ## Chat

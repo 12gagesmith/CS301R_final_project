@@ -1,0 +1,22 @@
+[
+  {"query": "where is the Silph Scope", "game": "red-blue", "expected": ["red-blue-p09-08"], "why": "Rocket Hideout: Giovanni drops it after his defeat"},
+  {"query": "where do I get the Lift Key", "game": "red-blue", "expected": ["red-blue-p09-08"], "why": "Rocket Hideout: a Rocket Grunt drops it"},
+  {"query": "TM28", "game": "red-blue", "expected": ["red-blue-p05-12"], "why": "Justice, Served: the Rocket Grunt gives up the stolen TM28 (Dig)"},
+  {"query": "Poké Flute", "game": "red-blue", "expected": ["red-blue-p09-11"], "why": "Mr. Fuji's house: he gives you the Poké Flute"},
+  {"query": "Bike Voucher", "game": "red-blue", "expected": ["red-blue-p06-05"], "why": "Pokémon Fan Club: the Chairman gives it to you"},
+  {"query": "HM03 Surf", "game": "yellow", "expected": ["yellow-p11-11"], "why": "Safari Zone: HM03 (Surf) is in the Secret House"},
+  {"query": "where is the Gold Teeth", "game": "yellow", "expected": ["yellow-p11-11"], "why": "Safari Zone: the Gold Teeth lie south of the Secret House"},
+  {"query": "Card Key", "game": "yellow", "expected": ["yellow-p10-03"], "why": "Silph Co.: the Card Key is on 5F"},
+  {"query": "where do I get the Old Amber", "game": "yellow", "expected": ["yellow-p07-08"], "why": "Pewter Museum of Science: a Scientist gives it to you"},
+  {"query": "TM29 Psychic", "game": "yellow", "expected": ["yellow-p10-02", "yellow-p10-01"], "why": "Mr. Psychic's house gives it; the Saffron City item list names the house"},
+  {"query": "How do I beat Misty?", "game": "red-blue", "expected": ["red-blue-p05-06"], "why": "Cerulean Gym: strategy and Misty's team"},
+  {"query": "How do I get through Rock Tunnel?", "game": "red-blue", "expected": ["red-blue-p08-01"], "why": "Rock Tunnel: the floor-by-floor route"},
+  {"query": "How do I get past the ghosts in Pokémon Tower?", "game": "red-blue", "expected": ["red-blue-p09-10", "red-blue-p09-08"], "why": "Pokémon Tower with the Silph Scope, or the Rocket Hideout section that says an item in Celadon identifies the ghosts"},
+  {"query": "How do I get through the Fuchsia Gym?", "game": "red-blue", "expected": ["red-blue-p11-10"], "why": "Fuchsia Gym: the invisible glass panels and Koga's team"},
+  {"query": "Which fossil should I pick in Mt. Moon?", "game": "red-blue", "expected": ["red-blue-p04-09"], "why": "Mt. Moon B2F (Outer Area): the Dome Fossil or Helix Fossil choice"},
+  {"query": "How do I beat Misty?", "game": "yellow", "expected": ["yellow-p05-06"], "why": "Cerulean Gym: strategy and Misty's team"},
+  {"query": "How do I beat Brock with Pikachu?", "game": "yellow", "expected": ["yellow-p03-05"], "why": "Pewter Gym: strategy and Brock's team"},
+  {"query": "What are the answers to the Cinnabar Gym quiz?", "game": "yellow", "expected": ["yellow-p13-04"], "why": "Cinnabar Gym: the quiz, with the correct answers in bold"},
+  {"query": "How do I get through the Seafoam Islands?", "game": "yellow", "expected": ["yellow-p12-12"], "why": "Seafoam Islands: the boulder and current route"},
+  {"query": "How do I beat Sabrina?", "game": "yellow", "expected": ["yellow-p10-06"], "why": "Saffron Gym: strategy and Sabrina's team"}
+]
