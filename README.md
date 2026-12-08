@@ -165,9 +165,11 @@ and `--reasoning` flags as the terminal chat. Press Ctrl-C to stop it.
 .venv/bin/python -m pokeguide.web
 ```
 
-Each tool the model calls shows above the answer as a box as soon as the model
-calls it. Open a box to see the JSON the tool returned. The example questions
-under the empty chat use one tool each. New chat, or the chat's own Clear
+The page shows the questions and answers. To also see the tool calls, start it
+with `--show-tools`: each tool the model calls then shows above the answer as a
+box as soon as the model calls it, and opening a box shows the JSON the tool
+returned. The example questions in the empty chat start with three walkthrough
+questions, then one for each lookup tool. New chat, or the chat's own Clear
 button, starts over and forgets the game. Chats aren't saved, and refreshing the
 page also starts a new one.
 

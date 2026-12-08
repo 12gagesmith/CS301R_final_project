@@ -151,7 +151,7 @@ _Status: approved and built · 2026-12-06_
 
 ### Goal
 
-A very simple local web page for chatting with the guide, for testing and the class demo. It uses the same chat loop as the terminal chat and shows each tool call as it happens, so the tool calling is visible.
+A very simple local web page for chatting with the guide, for testing and the class demo. It uses the same chat loop as the terminal chat and shows the questions and answers. With `--show-tools` it also shows each tool call as it happens, to show the tool calling in a demo.
 
 ### Must have
 
@@ -160,22 +160,30 @@ A very simple local web page for chatting with the guide, for testing and the cl
   - a "Pokémon Guide" title;
   - one line saying what it can answer: stats, types, matchups, evolutions, where to catch Pokémon, and strategy from the Red/Blue, Yellow, Gold/Silver and Crystal walkthroughs;
   - the model and reasoning effort in use;
-  - the chat, a message box and a New chat button;
+  - the chat, a message box and a New chat button. Each message has a copy button. The chat's toolbar has only Gradio's Clear button: its share and copy-all buttons are off (decided 2026-12-07);
+  - a message box that stands out as the place to start (decided 2026-12-08):
+    - it has an orange outline in the theme's accent color, with a soft glow that gets stronger while you type. Gradio drops the box's border when it has a send button;
+    - its placeholder reads "Ask about a Pokémon, a type, or how to get past part of a game…". In dark mode it's a little brighter than Gradio's (#71717a, now about #96969e). Light mode keeps Gradio's;
+    - New chat is only as wide as its label, on the right, so it doesn't compete with the box. Its size is between Gradio's medium and large buttons (bold 15px text);
   - a footer line crediting the walkthrough text to Bulbapedia under CC BY-NC-SA 2.5, with links to both.
-- **Tool calls:**
+- **Tool calls:** hidden by default, so the page shows only the questions and answers (decided 2026-12-07). The history keeps them either way. `python -m pokeguide.web --show-tools` shows them:
   - Each call shows above the answer as a collapsed box. Its title matches the terminal line, such as `get_pokemon(name="Gengar")`, with null arguments left out.
   - A box appears as soon as the model makes the call, with a spinner while the tool runs.
   - Opening a box shows the tool's full result as indented JSON, exactly what the model got, error results included.
 - **Result hook:** `run_turn` in `agent.py` gets an optional `on_tool_result(name, arguments, result)` callback, called after each tool runs. The terminal chat and the runner don't pass it, so they behave as before.
-- **Answer:** appears all at once when the model finishes, with no word-by-word streaming. It uses the same system prompt as the terminal: plain text with "-" lists. The Bulbapedia source URL in walkthrough answers is a clickable link.
+- **Answer:** appears all at once when the model finishes, with no word-by-word streaming. Until then, Gradio shows "•••" and a "processing" timer. It uses the same system prompt as the terminal: plain text with "-" lists. The Bulbapedia source URL in walkthrough answers is a clickable link.
 - **Conversation:** each browser tab has its own chat in memory. It holds the full Responses API history, tool calls included, so follow-ups and the remembered game work as they do in the terminal. New chat clears it, including the remembered game. Refreshing the page or restarting the server also starts a new chat. Nothing is saved to disk.
-- **Example questions:** six buttons in the empty chat, one per tool, in 2 rows of 3 under an "Example questions:" label, a little bigger than the buttons' text (added 2026-12-06). Gradio fits up to 4 to a row in a wide window, so a little CSS keeps it at 3. The walkthrough question names the game, so it searches without asking first.
-  - What are Gengar's base stats? (`get_pokemon`)
-  - What's the fastest Water type? (`filter_pokemon`)
-  - What's strong against Ghost? (`get_type_matchups`)
-  - How do I evolve Eevee into Espeon? (`get_evolution`)
-  - Where can I catch Pikachu in Red? (`get_encounters`)
-  - How do I beat Misty in Blue? (`search_guide`)
+- **Example questions:** eight buttons in the empty chat, in 2 rows of 4 under an "Example questions:" label, a little bigger than the buttons' text (label added 2026-12-06). Gradio fits as many to a row as the window allows, so a little CSS keeps it at 4.
+  - Three `search_guide` questions come first, to give the walkthrough search more emphasis (decided 2026-12-07). Each asks a different kind of question in a different walkthrough. Each names its game, so it searches without asking first.
+    - How do I beat Misty in Blue? (a gym battle)
+    - How do I get HM01 Cut in Yellow? (a key item)
+    - How do I get past the tree blocking Route 36 in Gold? (an obstacle, the Sudowoodo)
+  - One question for each lookup tool follows.
+    - What are Gengar's base stats? (`get_pokemon`)
+    - What's the fastest Water type? (`filter_pokemon`)
+    - What's strong against Psychic type? (`get_type_matchups`)
+    - How do I evolve Eevee into Espeon? (`get_evolution`)
+    - Where can I catch Pikachu in Red? (`get_encounters`)
 - **Errors:** an OpenAI error (network, rate limit, bad key) shows as the reply "Couldn't reach OpenAI (…). Try again." The failed question isn't added to the model's history, so you can ask it again. Tool errors and the round-limit message show the same way they do in the terminal.
 - **Dependency:** `gradio`, pinned to an exact version in `requirements.txt` like the others.
 - **Tests** run offline with the fake OpenAI client:
@@ -198,7 +206,7 @@ All yours (2026-12-06) unless marked:
 
 - **Audience:** just you, locally.
 - **Framework:** Gradio.
-- **Tool calls:** collapsible boxes with the full JSON result, shown live through a new result hook in `agent.py`.
+- **Tool calls:** collapsible boxes with the full JSON result, shown live through a new result hook in `agent.py`. Changed 2026-12-07: hidden unless the page is started with `--show-tools`.
 - **Extras:** New chat and example questions only.
 - **Formatting:** the same plain-text system prompt as the terminal.
 - **Model:** fixed at launch.
@@ -214,10 +222,10 @@ All yours (2026-12-06) unless marked:
 
 ### Done when
 
-- `python -m pokeguide.web` opens a tab showing the title, the model, six example buttons and the Bulbapedia footer.
-- Clicking "What are Gengar's base stats?" shows a `get_pokemon(name="Gengar")` box, then the correct stats (base total 500). Opening the box shows the JSON.
+- `python -m pokeguide.web` opens a tab showing the title, the model, eight example buttons and the Bulbapedia footer.
+- Clicking "What are Gengar's base stats?" shows "•••" and then the correct stats (base total 500), with no tool box. Started with `--show-tools`, it shows a `get_pokemon(name="Gengar")` box first, and opening the box shows the JSON.
 - "Where can I catch Pikachu?" gets "which game?" back. After "Red", "What about Bulbasaur?" uses Red without asking again (#13).
-- "How do I beat Misty in Blue?" shows a `search_guide` box, and the answer ends with a clickable Bulbapedia source link.
+- "How do I beat Misty in Blue?" is answered from the walkthrough without asking for the game, and the answer ends with a clickable Bulbapedia source link.
 - After New chat, "Where can I catch Bulbasaur?" asks for the game again.
 - Starting with `--model not-a-model` and asking a question shows the "Couldn't reach OpenAI" reply, and the page keeps working.
 - `pytest` passes with no API key set.
@@ -228,6 +236,7 @@ All yours (2026-12-06) unless marked:
 - **Run history.** Gradio 6 keeps every question and answer in the browser's storage by default and lists them on a "Runs" page. The page turns that off (`run_history=False`), since chats aren't saved. Gradio's usage analytics are off too (`analytics_enabled=False`).
 - **Links.** Gradio links bare URLs on its own and opens them in a new tab, so the Bulbapedia source line needed no change.
 - **One question at a time.** The message box is locked while an answer is being worked on. A second question sent meanwhile would start from a history without the first answer.
+- **Waiting dots (2026-12-07).** Gradio shows "•••" only until the answer step first sends something to the page. A finished tool box brings it back, so with the boxes hidden the page showed nothing while waiting. The question is now added to the page in the step that takes it from the message box. The answer step sends nothing until it has a box or the answer, so the dots stay up while the model works.
 
 ## Data sources
 

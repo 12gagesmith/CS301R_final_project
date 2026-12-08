@@ -19,3 +19,5 @@ data/bulbapedia/walkthroughs.sqlite.tmp
 
 # Sample-question runs (scripts/run_sample_questions.py)
 runs/
+
+.claude
